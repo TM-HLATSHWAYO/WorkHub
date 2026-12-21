@@ -1,0 +1,85 @@
+
+body {
+    font-family: Arial, sans-serif;
+    background-color: #f5f6fa;
+    margin: 0;
+}
+
+.navbar {
+    background-color: #263142;
+    padding: 18px 0;
+}
+
+.navbar-brand {
+    color: white;
+    font-size: 23px;
+}
+
+.nav-link {
+    color: white;
+    margin-left: 15px;
+}
+
+.nav-link:hover {
+    color: #d5e11b;
+}
+
+.hero {
+    background-color: #263142;
+    color: white;
+    padding: 110px 20px;
+}
+
+.hero h1 {
+    font-size: 45px;
+    font-weight: bold;
+    margin-bottom: 20px;
+}
+
+.hero p {
+    font-size: 18px;
+    color: #d5dce5;
+    margin-bottom: 30px;
+}
+
+.btn-custom {
+    background-color: #d5e11b;
+    color: #263142;
+    padding: 12px 28px;
+    border: none;
+    font-weight: bold;
+}
+
+.btn-custom:hover {
+    background-color: #bdca12;
+    color: #263142;
+}
+
+.service-card {
+    border: none;
+    border-radius: 12px;
+    padding: 20px;
+    box-shadow: 0 3px 12px rgba(0, 0, 0, 0.08);
+    height: 100%;
+}
+
+.service-card:hover {
+    transform: translateY(-5px);
+    transition: 0.3s;
+}
+
+footer {
+    background-color: #263142;
+    color: white;
+    padding: 20px;
+}
+
+@media (max-width: 768px) {
+    .hero {
+        padding: 75px 15px;
+    }
+
+    .hero h1 {
+        font-size: 32px;
+    }
+}
