@@ -1,139 +1,70 @@
-
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-    <title>My C++ Website</title>
-
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet">
-
-    <link rel="stylesheet" href="/css/style.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f7f9">
+  <meta name="description" content="WorkHub is a central workspace for employee records, meetings, communications and team activity.">
+  <title>WorkHub | Team workspace</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <script src="/js/script.js" defer></script>
 </head>
-
 <body>
-
-    <!-- Navigation -->
-    <nav class="navbar navbar-expand-lg navbar-dark">
-        <div class="container">
-            <a class="navbar-brand fw-bold" href="#">My Website</a>
-
-            <button class="navbar-toggler" type="button"
-                data-bs-toggle="collapse"
-                data-bs-target="#navbarMenu">
-                <span class="navbar-toggler-icon"></span>
-            </button>
-
-            <div class="collapse navbar-collapse" id="navbarMenu">
-                <ul class="navbar-nav ms-auto">
-                    <li class="nav-item">
-                        <a class="nav-link active" href="#">Home</a>
-                    </li>
-
-                    <li class="nav-item">
-                        <a class="nav-link" href="#about">About</a>
-                    </li>
-
-                    <li class="nav-item">
-                        <a class="nav-link" href="#services">Services</a>
-                    </li>
-
-                    <li class="nav-item">
-                        <a class="nav-link" href="#contact">Contact</a>
-                    </li>
-                </ul>
-            </div>
-        </div>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <nav class="nav wrap" aria-label="Main navigation">
+      <a class="brand" href="#home">Work<span>Hub</span></a>
+      <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="nav-links">Menu</button>
+      <div id="nav-links" class="nav-links">
+        <a href="#features">Features</a>
+        <a href="#workspace">Workspace</a>
+        <a href="#about">About</a>
+        <a class="nav-cta" href="#workspace">Explore WorkHub</a>
+      </div>
     </nav>
-
-    <!-- Hero Section -->
-    <section class="hero">
-        <div class="container text-center">
-            <h1>Welcome to My Website</h1>
-
-            <p>
-                My first website powered by C++,
-                HTML, CSS and Bootstrap.
-            </p>
-
-            <a href="#about" class="btn btn-custom">
-                Get Started
-            </a>
+  </header>
+  <main id="main">
+    <section class="hero wrap" id="home">
+      <div class="hero-copy">
+        <p class="eyebrow">A simpler way to work together</p>
+        <h1>Keep your people and work <em>in one place.</em></h1>
+        <p class="lead">WorkHub brings employee information, meetings, team messages and announcements into one organised workspace.</p>
+        <div class="actions"><a class="button primary" href="#workspace">Explore workspace</a><a class="button secondary" href="#features">See features</a></div>
+        <p class="small">Built for teams, managers and administrators.</p>
+      </div>
+      <div class="preview" aria-label="WorkHub workspace preview">
+        <div class="preview-top"><strong>Workspace overview</strong><span class="preview-pill">Product overview</span></div>
+        <div class="preview-greeting"><p class="eyebrow">YOUR WORKSPACE</p><h2>Everything in reach.</h2><p>Choose the area you want to manage.</p></div>
+        <div class="preview-grid">
+          <div class="preview-tile"><span>01</span><strong>People</strong><small>Employee records</small></div>
+          <div class="preview-tile"><span>02</span><strong>Meetings</strong><small>Team coordination</small></div>
+          <div class="preview-tile"><span>03</span><strong>Messages</strong><small>Internal communication</small></div>
+          <div class="preview-tile"><span>04</span><strong>Calendar</strong><small>Upcoming events</small></div>
         </div>
+        <p class="preview-note">Illustrative preview — live features require backend setup.</p>
+      </div>
     </section>
-
-    <!-- About Section -->
-    <section id="about" class="container py-5 text-center">
-        <h2>About Us</h2>
-
-        <p class="text-muted">
-            We create simple, modern and responsive websites
-            using modern web technologies.
-        </p>
-    </section>
-
-    <!-- Services Section -->
-    <section id="services" class="container py-5">
-        <h2 class="text-center mb-4">Our Services</h2>
-
-        <div class="row g-4">
-
-            <div class="col-md-4">
-                <div class="card service-card">
-                    <div class="card-body text-center">
-                        <h5 class="card-title">Web Development</h5>
-                        <p class="card-text">
-                            Building modern websites.
-                        </p>
-                    </div>
-                </div>
-            </div>
-
-            <div class="col-md-4">
-                <div class="card service-card">
-                    <div class="card-body text-center">
-                        <h5 class="card-title">Database Systems</h5>
-                        <p class="card-text">
-                            Managing and storing information.
-                        </p>
-                    </div>
-                </div>
-            </div>
-
-            <div class="col-md-4">
-                <div class="card service-card">
-                    <div class="card-body text-center">
-                        <h5 class="card-title">Software Development</h5>
-                        <p class="card-text">
-                            Developing useful applications.
-                        </p>
-                    </div>
-                </div>
-            </div>
-
+    <section class="section section-tint" id="features">
+      <div class="wrap">
+        <p class="eyebrow">WHAT WORKHUB ORGANISES</p>
+        <h2>A clearer view of your team.</h2>
+        <p class="section-intro">Find the information your team needs without switching between disconnected systems.</p>
+        <div class="feature-grid">
+          <article class="feature"><span class="feature-number">01</span><h3>Employees</h3><p>Keep employee profiles and department information together.</p></article>
+          <article class="feature"><span class="feature-number">02</span><h3>Meetings</h3><p>Plan team discussions and stay organised around schedules.</p></article>
+          <article class="feature"><span class="feature-number">03</span><h3>Messages</h3><p>Give team communication a dedicated place.</p></article>
+          <article class="feature"><span class="feature-number">04</span><h3>Announcements</h3><p>Make important updates easier for everyone to find.</p></article>
         </div>
+      </div>
     </section>
-
-    <!-- Contact Section -->
-    <section id="contact" class="container py-5 text-center">
-        <h2>Contact Us</h2>
-
-        <p>Get in touch with us today.</p>
-
-        <button class="btn btn-custom" onclick="contactMessage()">
-            Contact Us
-        </button>
+    <section class="section" id="workspace">
+      <div class="wrap workspace">
+        <div><p class="eyebrow">GET STARTED</p><h2>Designed around the way teams work.</h2><p>WorkHub is under active development. The C++ service exposes a health endpoint, while additional employee and collaboration screens are being built.</p><a class="button secondary" href="/health" target="_blank" rel="noopener">Check server health</a></div>
+        <div class="workspace-panel"><h3>Core areas</h3><ul><li>Employee accounts and access</li><li>Departments and managers</li><li>Meetings and calendar</li><li>Messages and announcements</li></ul></div>
+      </div>
     </section>
-
-    <!-- Footer -->
-    <footer class="text-center">
-        <p>© 2026 My C++ Website. All rights reserved.</p>
-    </footer>
-
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js"></script>
-
-    <script src="/js/script.js"></script>
-
+    <section class="section about" id="about"><div class="wrap"><p class="eyebrow">ABOUT WORKHUB</p><h2>Less clutter. More clarity.</h2><p>Our goal is a practical, responsive internal workspace that keeps everyday work straightforward.</p></div></section>
+  </main>
+  <footer class="footer"><div class="wrap footer-inner"><span class="brand">Work<span>Hub</span></span><span>&copy; <span id="year">2026</span> WorkHub. All rights reserved.</span></div></footer>
 </body>
 </html>

@@ -1,0 +1,22 @@
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+
+# Compiled binaries and build output
+*.exe
+*.o
+*.obj
+*.dll
+*.so
+*.a
+*.pdb
+build/
+cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+
+# Local editors and OS metadata
+.vscode/
+.DS_Store
+Thumbs.db
