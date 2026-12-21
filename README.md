@@ -1,41 +1,95 @@
 # WorkHub
 
-WorkHub is a C++/Crow and PostgreSQL employee-workspace project. It aims to combine employee accounts, team communication, meetings, calendar events and announcements.
+WorkHub is an in-development employee and team workspace built with **C++17, Crow and PostgreSQL**. It has a responsive landing page and early backend services for employee account creation, password hashing, sessions and SMTP email.
 
-## Current state
+**Development status:** The landing page and health check are available. The login, employee, manager, meetings, calendar and messaging controllers are not implemented yet. The workspace preview is illustrative and is **not** a live dashboard. Do not deploy as a production employee-management system yet.
 
-- A responsive public landing page is served from `/`.
-- `/health` returns HTTP 200 when PostgreSQL is available, or 503 when it is not. The response does not reveal database credentials or exception text.
-- Password hashing, session-management and employee-account service source code exists, but the associated browser screens and API controllers are **not wired up yet**. The landing-page workspace panel is illustrative, not an authenticated dashboard.
-- This is under development and **must not be exposed to the public internet as a production HR system** until authentication, authorisation, complete API flows and deployment hardening are finished.
+## Windows setup (PowerShell)
 
-## Prerequisites
+Install [Visual Studio 2022 Build Tools](https://visualstudio.microsoft.com/downloads/) with **Desktop development with C++** (MSVC x64, Windows SDK, CMake tools), [Git](https://git-scm.com/download/win), [PostgreSQL](https://www.postgresql.org/download/windows/) and [CMake](https://cmake.org/download/). The Visual Studio *Community* edition is also suitable.
 
-- A C++17-or-newer compiler (C++17 is needed for `std::filesystem`)
-- CMake 3.16 or newer
-- PostgreSQL and libpqxx development headers/libraries
-- Crow headers (the repository contains a vendored `Crow/` tree); Crow's Asio dependency
-- libsodium and an SMTP-capable environment for the existing service sources
+### 1. Install vcpkg and dependencies
 
-Copy `.env.example` to `.env` and enter the connection details for your local PostgreSQL instance. Do not commit `.env`.
+Open a new PowerShell window:
 
-## Build setup
-
-The previous root CMake file was empty. A project-level build configuration is provided now. From the repository root:
-
-```bash
-cmake -S . -B build
-cmake --build build
-./build/workhub
+```powershell
+if (!(Test-Path "C:\vcpkg\vcpkg.exe")) {
+    if (!(Test-Path "C:\vcpkg")) { git clone https://github.com/microsoft/vcpkg.git C:\vcpkg }
+    & "C:\vcpkg\bootstrap-vcpkg.bat"
+}
+C:\vcpkg\vcpkg.exe install libpqxx:x64-windows asio:x64-windows libsodium:x64-windows curl:x64-windows openssl:x64-windows
 ```
 
-Run the executable **from the repository root** so it can load `.env` and the `public/` directory. Visit `http://127.0.0.1:18080/` and `http://127.0.0.1:18080/health`.
+The `x64-windows` triplet requires Microsoft's **MSVC** toolchain, not MinGW. Do not run `bootstrap-vcpkg.bat` in `C:\`; it resides in `C:\vcpkg`.
 
-Database SQL files are in `sql/`. They are not a complete, validated migration system; check schema dependencies and add needed migrations before using the employee-account service.
+### 2. Clone WorkHub
 
-## Security notes
+```powershell
+cd $HOME
+git clone https://github.com/TM-HLATSHWAYO/WorkHub.git
+cd WorkHub
+Copy-Item .env.example .env
+notepad .env
+```
 
-- Keep `.env` private and rotate any credentials previously committed to Git history. A `.gitignore` file does **not** remove earlier Git history.
-- The service currently binds Crow's default interface; use local development only, not an internet-facing deployment.
-- Do not treat the repository's prebuilt executables as verified binaries. Rebuild from trusted source code.
-- Add authentication, role checks, CSRF protection where applicable, audit logging, test coverage and secure session-cookie handling before production deployment.
+Set the PostgreSQL values in `.env` for **your** local database. Never commit this file. `.env.example` contains placeholders only.
+
+### 3. Create the database
+
+Open SQL Shell (psql) from the Windows Start menu and connect as your PostgreSQL administrator. At the `postgres=#` prompt:
+
+```sql
+CREATE ROLE workhub_app LOGIN PASSWORD 'REPLACE_WITH_A_STRONG_LOCAL_PASSWORD';
+CREATE DATABASE workhub OWNER workhub_app;
+```
+
+The PostgreSQL database name, user and password must match `.env`. Then, in PowerShell, use your installed PostgreSQL `psql.exe` (adjust version number/path if necessary):
+
+```powershell
+& "C:\Program Files\PostgreSQL\17\bin\psql.exe" -h 127.0.0.1 -U workhub_app -d workhub -f sql/setup.sql
+```
+
+Alternatively run `psql -h 127.0.0.1 -U workhub_app -d workhub -f sql/setup.sql` when psql is on PATH. The script creates a **fresh** database schema, including employee fields used by the backend. It is not a migration for existing data.
+
+### 4. Configure, build, test and run
+
+Run these commands from the WorkHub directory in PowerShell (with Visual Studio C++ Build Tools installed):
+
+```powershell
+cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DCMAKE_TOOLCHAIN_FILE=C:/vcpkg/scripts/buildsystems/vcpkg.cmake
+cmake --build build --config Release
+ctest --test-dir build -C Release --output-on-failure
+.\build\Release\workhub.exe
+```
+
+Open:
+
+- **Website:** http://127.0.0.1:18080/
+- **Database health:** http://127.0.0.1:18080/health
+
+The root folder must be the current working directory when starting WorkHub, because the app reads `.env` and `public/` relative to it. Stop with **Ctrl+C**.
+
+If you already cloned the project, run `git pull origin main` from the WorkHub folder instead of cloning again.
+
+### Troubleshooting
+
+- **vcpkg not recognised**: use `C:\vcpkg\vcpkg.exe` directly.
+- **Cannot find C++ compiler**: install Visual Studio Build Tools with *Desktop development with C++*; use MSVC for vcpkg `x64-windows`.
+- **Cannot find pqxx/pqxx**: ensure libpqxx is installed for `x64-windows`, and CMake uses the toolchain file shown above.
+- **Database configuration error**: save the required `DB_*` keys in your local `.env`; launch the executable from the repository root.
+- **HTTP 503 on /health**: server is running, but the database connection needs attention. Check PostgreSQL service, credentials and database name.
+- **CMake generator mismatch**: remove the generated `build` folder and configure again with one consistent generator.
+
+### Code organisation
+
+- `main.cpp` — application startup, local-only server binding.
+- `src/app.cpp` — public site and database health routes.
+- `public/` — HTML, CSS and JavaScript landing page.
+- `src/database/` and `include/database.hpp` — PostgreSQL connectivity.
+- `src/services/` — employee accounts, sessions and email.
+- `sql/setup.sql` — initial schema creation for **new** databases only.
+- `tests/password_test.cpp` — offline password hashing smoke test, run via CTest.
+
+### Security
+
+The previously committed `.env` was removed from the current branch, but **Git history can still contain it**. Rotate any real secrets that were committed. The development server now binds to `127.0.0.1` only. Before production use, implement authentication and role-based authorisation, secure cookies/CSRF defenses, input validation, user flows, monitoring and an audited schema migration plan.

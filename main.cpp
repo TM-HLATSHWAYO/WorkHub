@@ -1,34 +1,30 @@
-
 #include "database.hpp"
 #include "crow.h"
 
-#include <iostream>
 #include <exception>
+#include <iostream>
 
 void registerRoutes(crow::SimpleApp& app, Database& database);
 
 int main() {
     try {
         Database database;
-
         crow::SimpleApp app;
-
         registerRoutes(app, database);
 
-        std::cout << "Mhayise Employee System starting..." << std::endl;
-        std::cout << "Website: http://127.0.0.1:18080" << std::endl;
-        std::cout << "Database test: http://127.0.0.1:18080/health" << std::endl;
+        std::cout << "WorkHub development server\n"
+                  << "Website: http://127.0.0.1:18080/\n"
+                  << "Health:  http://127.0.0.1:18080/health\n"
+                  << "Press Ctrl+C to stop.\n";
 
-        app.port(18080)
+        // Restrict development server to this computer.
+        app.bindaddr("127.0.0.1")
+           .port(18080)
            .multithreaded()
            .run();
-    }
-    catch (const std::exception& error) {
-        std::cerr << "Application startup failed: "
-                  << error.what() << std::endl;
-
+    } catch (const std::exception& error) {
+        std::cerr << "WorkHub could not start: " << error.what() << '\n';
         return 1;
     }
-
     return 0;
 }
