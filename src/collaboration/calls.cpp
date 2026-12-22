@@ -91,6 +91,74 @@ void registerCallRoutes(crow::SimpleApp& app, Database& database) {
         }
     });
     // One-to-one call invitations. Recipient must actively accept camera/microphone access.
+    // Transient in-call controls are kept separate from WebRTC's legacy signal kinds.
+    CROW_ROUTE(app,"/api/call/direct/events").methods(crow::HTTPMethod::GET)([&database](const crow::request& req) {
+        const auto me=actor(req);if(!me.id)return error("Sign in required",401);
+        try {
+            const auto partner=std::stoll(req.url_params.get("user_id")?req.url_params.get("user_id"):"0");
+            const auto after=std::stoll(req.url_params.get("after")?req.url_params.get("after"):"0");
+            const std::string callId=req.url_params.get("call_id")?req.url_params.get("call_id"):"";
+            if(partner<=0||partner==me.id||after<0||callId.size()<16||callId.size()>100)
+                return error("Invalid call",400);
+            auto db=database.connect();
+            auto authorized=sql(db.get(),"SELECT 1 FROM direct_call_signals WHERE call_id=?1 AND kind='invite' "
+                "AND ((sender_id=?2 AND recipient_id=?3) OR (sender_id=?3 AND recipient_id=?2)) LIMIT 1");
+            bind(authorized.get(),1,callId);bind(authorized.get(),2,me.id);bind(authorized.get(),3,partner);
+            if(sqlite3_step(authorized.get())!=SQLITE_ROW)return error("Call not found",404);
+            auto st=sql(db.get(),"SELECT id,sender_id,kind,payload FROM direct_call_events "
+                "WHERE call_id=?1 AND sender_id=?2 AND recipient_id=?3 AND id>?4 ORDER BY id LIMIT 100");
+            bind(st.get(),1,callId);bind(st.get(),2,partner);bind(st.get(),3,me.id);bind(st.get(),4,after);
+            crow::json::wvalue::list events;
+            int step=SQLITE_OK;
+            while((step=sqlite3_step(st.get()))==SQLITE_ROW) {
+                crow::json::wvalue item;
+                item["id"]=number(st.get(),0);item["from"]=number(st.get(),1);
+                item["kind"]=column(st.get(),2);item["payload"]=column(st.get(),3);
+                events.push_back(std::move(item));
+            }
+            if(step!=SQLITE_DONE)throw std::runtime_error(sqlite3_errmsg(db.get()));
+            return json(crow::json::wvalue(std::move(events)));
+        }catch(const std::exception&){return error("Invalid call request",400);}
+    });
+    CROW_ROUTE(app,"/api/call/direct/events").methods(crow::HTTPMethod::POST)([&database](const crow::request& req) {
+        if(!sameOrigin(req))return error("Invalid request origin",403);
+        const auto me=actor(req);if(!me.id)return error("Sign in required",401);
+        try {
+            const auto body=bodyOf(req);
+            const auto partner=integer(body,"user_id"),callId=value(body,"call_id");
+            const auto kind=value(body,"kind"),payload=value(body,"payload");
+            if(partner<=0||partner==me.id||callId.size()<16||callId.size()>100||
+               (kind!="hand"&&kind!="screen"&&kind!="file")||payload.size()>1000)
+                return error("Invalid call event",400);
+            if((kind=="hand"||kind=="screen") && payload!="up" && payload!="down")
+                return error("Invalid call state",400);
+            auto db=database.connect();
+            auto authorized=sql(db.get(),"SELECT 1 FROM direct_call_signals WHERE call_id=?1 AND kind='invite' "
+                "AND ((sender_id=?2 AND recipient_id=?3) OR (sender_id=?3 AND recipient_id=?2)) LIMIT 1");
+            bind(authorized.get(),1,callId);bind(authorized.get(),2,me.id);bind(authorized.get(),3,partner);
+            if(sqlite3_step(authorized.get())!=SQLITE_ROW)return error("Call not found",404);
+            if(kind=="file"){
+                auto file=crow::json::load(payload);
+                if(!file||!file.has("id")||file["id"].t()!=crow::json::type::Number)
+                    return error("Invalid file event",400);
+                const auto fileId=file["id"].i();
+                auto permitted=sql(db.get(),"SELECT 1 FROM conversations WHERE sender_id=?1 AND recipient_id=?2 "
+                    "AND attachment_id=?3 LIMIT 1");
+                bind(permitted.get(),1,me.id);bind(permitted.get(),2,partner);bind(permitted.get(),3,fileId);
+                if(fileId<=0||sqlite3_step(permitted.get())!=SQLITE_ROW)
+                    return error("File must be shared in this conversation first",403);
+            }
+            auto st=sql(db.get(),"INSERT INTO direct_call_events(call_id,sender_id,recipient_id,kind,payload) "
+                "VALUES(?1,?2,?3,?4,?5)");
+            bind(st.get(),1,callId);bind(st.get(),2,me.id);bind(st.get(),3,partner);
+            bind(st.get(),4,kind);bind(st.get(),5,payload);finish(db.get(),st.get());
+            crow::json::wvalue out;out["id"]=sqlite3_last_insert_rowid(db.get());
+            return json(std::move(out),201);
+        }catch(const std::exception& e){
+            std::cerr<<"Call event error: "<<e.what()<<'\n';
+            return error("Unable to save call event",500);
+        }
+    });
     CROW_ROUTE(app,"/api/call/direct/invites")([&database](const crow::request& req) {
         const auto me=actor(req);if(!me.id)return error("Sign in required",401);
         try {
@@ -196,10 +264,24 @@ void registerCallRoutes(crow::SimpleApp& app, Database& database) {
         try{
             auto data=bodyOf(req);const auto channel=integer(data,"channel_id"),recipient=integer(data,"to");
             const auto kind=value(data,"kind"),payload=value(data,"payload");
-            if(kind!="join"&&kind!="leave"&&kind!="offer"&&kind!="answer"&&kind!="ice")return error("Unsupported call signal");
+            if(kind!="join"&&kind!="leave"&&kind!="offer"&&kind!="answer"&&kind!="ice"&&
+               kind!="hand"&&kind!="screen"&&kind!="file")return error("Unsupported call signal");
+            if((kind=="hand"||kind=="screen") && payload!="up" && payload!="down")
+                return error("Invalid call state",400);
             if(payload.size()>32000)return error("Call signal too large");
             auto db=database.connect();if(!member(db.get(),channel,me.id))return error("Not a group member",403);
             if(recipient>0&&!member(db.get(),channel,recipient))return error("Recipient is not in group",403);
+            if(kind=="file"){
+                auto file=crow::json::load(payload);
+                if(!file||!file.has("id")||file["id"].t()!=crow::json::type::Number)
+                    return error("Invalid file event",400);
+                const auto fileId=file["id"].i();
+                auto permitted=sql(db.get(),"SELECT 1 FROM conversations WHERE sender_id=?1 AND channel_id=?2 "
+                    "AND attachment_id=?3 LIMIT 1");
+                bind(permitted.get(),1,me.id);bind(permitted.get(),2,channel);bind(permitted.get(),3,fileId);
+                if(fileId<=0||sqlite3_step(permitted.get())!=SQLITE_ROW)
+                    return error("File must be shared with this group first",403);
+            }
             auto st=sql(db.get(),"INSERT INTO call_signals(channel_id,sender_id,recipient_id,kind,payload) VALUES(?1,?2,?3,?4,?5)");
             bind(st.get(),1,channel);bind(st.get(),2,me.id);if(recipient>0)bind(st.get(),3,recipient);bind(st.get(),4,kind);bind(st.get(),5,payload);finish(db.get(),st.get());
             crow::json::wvalue out;out["id"]=sqlite3_last_insert_rowid(db.get());return json(std::move(out),201);
