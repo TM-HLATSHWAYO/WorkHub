@@ -39,8 +39,12 @@ async function hangup(kind="leave") {
   reset(kind==="decline"?"Call declined.":"Call ended.");
 }
 async function enableMedia(video) {
-  if(!navigator.mediaDevices?.getUserMedia || !window.RTCPeerConnection)
-    throw new Error("This browser does not support video calls.");
+  if(!window.isSecureContext)
+    throw new Error("Video calls require HTTPS. Open WorkHub using its secure https:// address, not the local http://192.168... address.");
+  if(!navigator.mediaDevices?.getUserMedia)
+    throw new Error("Camera/microphone access is unavailable. Enable camera and microphone permissions in Chrome.");
+  if(!window.RTCPeerConnection)
+    throw new Error("This browser does not support WebRTC calls.");
   stream=await navigator.mediaDevices.getUserMedia({audio:true,video});
   $("localVideo").srcObject=stream;
   showActive(true);

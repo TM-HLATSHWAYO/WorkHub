@@ -7,6 +7,7 @@
 #include <cctype>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -100,7 +101,15 @@ bool sameOrigin(const crow::request& req) {
     if(!localHost(name))return false;
     const auto origin=req.get_header_value("Origin");
     if(origin.empty())return false; // All browser POST requests from the UI include Origin.
-    return origin=="http://"+host;
+    if(origin=="http://"+host)return true;
+    // When accessed through a trusted HTTPS reverse proxy (such as Tailscale Serve),
+    // explicitly configure the browser-visible origin. Never trust arbitrary origins.
+    const char* configured=std::getenv("WORKHUB_PUBLIC_ORIGIN");
+    if(!configured || !*configured)return false;
+    const std::string expected(configured);
+    if(expected.size()<9 || expected.rfind("https://",0)!=0 ||
+       expected.find_first_of("/\\@ \r\n\t",8)!=std::string::npos)return false;
+    return origin==expected && host==expected.substr(8);
 }
 std::string cookie(const crow::request& req) {
     const std::string h=req.get_header_value("Cookie");
