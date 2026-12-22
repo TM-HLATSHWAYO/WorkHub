@@ -162,3 +162,11 @@ footer{padding:24px;text-align:center;color:#8a96a3;border-top:1px solid var(--e
 @media(prefers-reduced-motion:reduce){
  *,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}
 }
+
+/* Company project cards and upload form */
+.project-form{padding:0;border:0;margin:14px 0 0;max-width:none;box-shadow:none}
+.project-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:14px}
+.project-item{min-width:0}
+.project-item h3{margin:0 0 8px;font-size:1.12rem}
+.project-item p{overflow-wrap:anywhere}
+#projectStatus{font-size:.88rem;color:var(--muted)}
