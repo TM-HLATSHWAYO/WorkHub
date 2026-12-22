@@ -35,8 +35,53 @@ if(page==="calls"){
   }
   refreshHistory();
   setInterval(()=>{if(!document.hidden)refreshHistory();},10000);
-  let stream=null,roomId=0,lastSignal=0,poll=null;
-  const peers=new Map(), remoteVideos=new Map();
+  let stream=null,roomId=0,lastSignal=0,poll=null,screenMedia=null,handUp=false;
+  const peers=new Map(), remoteVideos=new Map(),hands=new Map();
+  const tools=window.WorkHubCallTools;
+  const videoSender=pc=>pc.getTransceivers().find(t=>t.receiver.track.kind==="video")?.sender;
+  function refreshHands(){
+    const list=$("raisedHands");list.replaceChildren();
+    if(handUp){const label=document.createElement("span");label.className="call-hand";label.textContent="You raised your hand";list.append(label);}
+    for(const [id,raised] of hands){
+      if(!raised)continue;
+      const label=document.createElement("span");label.className="call-hand";
+      label.textContent="Employee "+id+" raised a hand";list.append(label);
+    }
+  }
+  function collaboration(active){
+    $("shareScreen").disabled=!active;$("raiseHand").disabled=!active;$("callFile").disabled=!active;
+    if(!active){handUp=false;hands.clear();refreshHands();$("raiseHand").textContent="Raise hand";$("raiseHand").setAttribute("aria-pressed","false");
+      $("callSharedFiles").replaceChildren();$("sharingState").textContent="Join a call to share your screen, raise your hand, or send a file.";}
+  }
+  async function stopScreen(announce=true){
+    if(!screenMedia)return;
+    const old=screenMedia;screenMedia=null;
+    old.getTracks().forEach(track=>{track.onended=null;track.stop();});
+    const restore=stream?.getVideoTracks()[0]||null;
+    await Promise.all([...peers.values()].map(pc=>videoSender(pc)?.replaceTrack(restore)).filter(Boolean));
+    $("localVideo").srcObject=stream;
+    $("shareScreen").textContent="Share screen";
+    $("shareScreen").setAttribute("aria-pressed","false");
+    $("sharingState").textContent="Screen sharing stopped.";
+    if(announce&&roomId)await signal("screen","down").catch(e=>notice(e.message));
+  }
+  async function toggleScreen(){
+    if(screenMedia){await stopScreen();return;}
+    if(!roomId)return;
+    if(!navigator.mediaDevices?.getDisplayMedia)throw new Error("Screen sharing is unavailable in this browser. Try desktop Chrome or Edge over HTTPS.");
+    const display=await navigator.mediaDevices.getDisplayMedia({video:true,audio:false});
+    const track=display.getVideoTracks()[0];
+    if(!track){display.getTracks().forEach(t=>t.stop());throw new Error("No screen was selected.");}
+    try{
+      await Promise.all([...peers.values()].map(pc=>videoSender(pc)?.replaceTrack(track)).filter(Boolean));
+      screenMedia=display;track.onended=()=>stopScreen().catch(e=>notice(e.message));
+      $("localVideo").srcObject=display;
+      $("shareScreen").textContent="Stop sharing";
+      $("shareScreen").setAttribute("aria-pressed","true");
+      $("sharingState").textContent="Your screen is being shared with this group.";
+      await signal("screen","up");
+    }catch(e){await stopScreen(false).catch(()=>{});display.getTracks().forEach(t=>t.stop());throw e;}
+  }
   const status=text=>$("callStatus").textContent=text;
   // Public STUN helps resolve addresses; a TURN server is needed in restrictive networks.
   const config={iceServers:[{urls:"stun:stun.l.google.com:19302"}]};
@@ -45,11 +90,14 @@ if(page==="calls"){
   }
   function removePeer(id){
     peers.get(id)?.close();peers.delete(id);remoteVideos.get(id)?.remove();remoteVideos.delete(id);
+    hands.delete(id);refreshHands();
   }
   function peer(id){
     if(peers.has(id))return peers.get(id);
     const pc=new RTCPeerConnection(config);
     stream.getTracks().forEach(track=>pc.addTrack(track,stream));
+    if(!stream.getVideoTracks().length)pc.addTransceiver("video",{direction:"sendrecv"});
+    if(screenMedia)videoSender(pc)?.replaceTrack(screenMedia.getVideoTracks()[0]).catch(e=>notice(e.message));
     pc.onicecandidate=e=>{if(e.candidate)signal("ice",JSON.stringify(e.candidate),id).catch(()=>{});};
     pc.ontrack=e=>{
       let video=remoteVideos.get(id);
@@ -84,6 +132,13 @@ if(page==="calls"){
     }else if(s.kind==="ice"){
       const pc=peers.get(s.from);
       if(pc && pc.remoteDescription)await pc.addIceCandidate(JSON.parse(s.payload));
+    }else if(s.kind==="hand"){
+      hands.set(s.from,s.payload==="up");refreshHands();
+    }else if(s.kind==="screen"){
+      $("sharingState").textContent=s.payload==="up"?"Employee "+s.from+" is sharing their screen.":"Screen sharing stopped.";
+    }else if(s.kind==="file"){
+      const file=JSON.parse(s.payload);
+      tools.showFile($("callSharedFiles"),file,"Employee "+s.from+" shared");
     }
   }
   async function pollSignals(){
@@ -95,10 +150,12 @@ if(page==="calls"){
     if(!roomId)return;
     try{await signal("leave");}catch{}
     if(poll)clearInterval(poll);poll=null;
+    await stopScreen(false).catch(()=>{});
     for(const id of Array.from(peers.keys()))removePeer(id);
     stream?.getTracks().forEach(t=>t.stop());stream=null;
     $("localVideo").srcObject=null;roomId=0;lastSignal=0;
     $("startVideo").disabled=false;$("startAudio").disabled=false;$("leaveCall").disabled=true;
+    collaboration(false);
     status("You left the call.");
   }
   async function join(video){
@@ -113,6 +170,7 @@ if(page==="calls"){
       await signal("join");
       poll=setInterval(()=>pollSignals().catch(err=>status(err.message)),1200);
       $("startVideo").disabled=true;$("startAudio").disabled=true;$("leaveCall").disabled=false;
+      collaboration(true);
       notice("");status("Connected to group room. Waiting for other employees…");
     }catch(err){
       stream?.getTracks().forEach(t=>t.stop());stream=null;roomId=0;
@@ -122,7 +180,29 @@ if(page==="calls"){
   $("startVideo").onclick=()=>join(true);
   $("startAudio").onclick=()=>join(false);
   $("leaveCall").onclick=()=>leave();
+  $("shareScreen").onclick=()=>toggleScreen().catch(e=>notice(e.message));
+  $("raiseHand").onclick=async()=>{
+    if(!roomId)return;
+    const next=!handUp;
+    try {
+      await signal("hand",next?"up":"down");
+      handUp=next;$("raiseHand").textContent=next?"Lower hand":"Raise hand";
+      $("raiseHand").setAttribute("aria-pressed",String(next));refreshHands();
+    }catch(e){notice(e.message);}
+  };
+  $("callFile").onchange=async event=>{
+    const input=event.target,file=input.files[0];if(!file||!roomId)return;
+    input.disabled=true;$("sharingState").textContent="Sharing file…";
+    try{
+      const data=await tools.shareFile(file,{channel_id:roomId});
+      tools.showFile($("callSharedFiles"),data,"You shared");
+      await signal("file",JSON.stringify(data));
+      $("sharingState").textContent="File shared with the group and saved in Messages.";
+    }catch(e){notice(e.message);$("sharingState").textContent="File sharing failed.";}
+    finally{input.value="";input.disabled=!roomId;}
+  };
   window.addEventListener("beforeunload",()=>{
+    screenMedia?.getTracks().forEach(t=>t.stop());
     stream?.getTracks().forEach(t=>t.stop());
     for(const pc of peers.values())pc.close();
   });
