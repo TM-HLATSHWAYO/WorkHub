@@ -141,12 +141,12 @@ EmployeeAccountResult EmployeeAccountService::createAccount(
         {
             pqxx::read_transaction transaction(*connection);
 
-            const auto administrator = transaction.exec_params(
+            const auto administrator = transaction.exec(
                 "SELECT id FROM public.users "
                 "WHERE id = $1 "
                 "AND role = 'admin' "
                 "AND status = 'active'",
-                request.createdBy
+                pqxx::params{request.createdBy}
             );
 
             if (administrator.empty()) {
@@ -155,9 +155,9 @@ EmployeeAccountResult EmployeeAccountService::createAccount(
                 );
             }
 
-            const auto existingUser = transaction.exec_params(
+            const auto existingUser = transaction.exec(
                 "SELECT id FROM public.users WHERE email = $1",
-                email
+                pqxx::params{email}
             );
 
             if (!existingUser.empty()) {
@@ -167,9 +167,9 @@ EmployeeAccountResult EmployeeAccountService::createAccount(
             }
 
             if (request.departmentId > 0) {
-                const auto department = transaction.exec_params(
+                const auto department = transaction.exec(
                     "SELECT id FROM public.departments WHERE id = $1",
-                    request.departmentId
+                    pqxx::params{request.departmentId}
                 );
 
                 if (department.empty()) {
@@ -180,7 +180,7 @@ EmployeeAccountResult EmployeeAccountService::createAccount(
             }
 
             if (request.managerId > 0) {
-                const auto manager = transaction.exec_params(
+                const auto manager = transaction.exec(
                     "SELECT e.id "
                     "FROM public.employees e "
                     "JOIN public.users u ON u.id = e.user_id "
@@ -188,7 +188,7 @@ EmployeeAccountResult EmployeeAccountService::createAccount(
                     "AND u.role = 'manager' "
                     "AND u.status = 'active' "
                     "AND e.employment_status = 'active'",
-                    request.managerId
+                    pqxx::params{request.managerId}
                 );
 
                 if (manager.empty()) {
@@ -219,7 +219,7 @@ EmployeeAccountResult EmployeeAccountService::createAccount(
         {
             pqxx::work transaction(*connection);
 
-            const auto user = transaction.exec_params(
+            const auto user = transaction.exec(
                 "INSERT INTO public.users "
                 "(email, password_hash, role, status, "
                 "must_change_password, temporary_password_expires_at, "
@@ -227,28 +227,20 @@ EmployeeAccountResult EmployeeAccountService::createAccount(
                 "VALUES ($1, $2, $3, 'pending_email', TRUE, "
                 "NOW() + INTERVAL '24 hours', $4) "
                 "RETURNING id",
-                email,
-                passwordHash,
-                role,
-                request.createdBy
+                pqxx::params{email, passwordHash, role, request.createdBy}
             );
 
             userId = user[0][0].as<std::int64_t>();
 
-            const auto employee = transaction.exec_params(
+            const auto employee = transaction.exec(
                 "INSERT INTO public.employees "
                 "(user_id, department_id, manager_id, "
                 "first_name, last_name, job_title, phone, employment_status) "
                 "VALUES ($1, NULLIF($2, 0), NULLIF($3, 0), "
                 "$4, $5, NULLIF($6, ''), NULLIF($7, ''), 'active') "
                 "RETURNING id",
-                userId,
-                request.departmentId,
-                request.managerId,
-                firstName,
-                lastName,
-                jobTitle,
-                phone
+                pqxx::params{userId, request.departmentId, request.managerId,
+                             firstName, lastName, jobTitle, phone}
             );
 
             employeeId = employee[0][0].as<std::int64_t>();
@@ -285,12 +277,12 @@ EmployeeAccountResult EmployeeAccountService::createAccount(
         {
             pqxx::work transaction(*connection);
 
-            const auto activation = transaction.exec_params(
+            const auto activation = transaction.exec(
                 "UPDATE public.users "
                 "SET status = 'active' "
                 "WHERE id = $1 "
                 "AND status = 'pending_email'",
-                userId
+                pqxx::params{userId}
             );
 
             if (activation.affected_rows() != 1) {
