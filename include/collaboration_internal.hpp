@@ -191,6 +191,17 @@ CREATE TABLE IF NOT EXISTS direct_call_signals (
 );
 CREATE INDEX IF NOT EXISTS idx_direct_signal_lookup
  ON direct_call_signals(recipient_id,call_id,id);
+CREATE TABLE IF NOT EXISTS direct_call_events (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ call_id TEXT NOT NULL,
+ sender_id INTEGER NOT NULL REFERENCES users(id),
+ recipient_id INTEGER NOT NULL REFERENCES users(id),
+ kind TEXT NOT NULL CHECK(kind IN ('hand','screen','file')),
+ payload TEXT NOT NULL DEFAULT '',
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_direct_call_events_lookup
+ ON direct_call_events(recipient_id,call_id,id);
 CREATE TABLE IF NOT EXISTS direct_call_connections (
  call_id TEXT PRIMARY KEY,
  connected_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
