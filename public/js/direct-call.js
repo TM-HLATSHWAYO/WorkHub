@@ -32,7 +32,7 @@ function renderHistory(root,history){
     const date=new Date(call.started_at.replace(" ","T")+"Z");
     const time=Number.isNaN(date.getTime())?call.started_at:date.toLocaleString();
     const duration=call.duration_seconds>0?" · "+Math.floor(call.duration_seconds/60)+"m "+(call.duration_seconds%60)+"s":"";
-    details.textContent=(call.direction==="outgoing"?"Outgoing":"Incoming")+" · "+call.status+" · "+time+duration;
+    details.textContent=(call.direction==="outgoing"?"Outgoing":"Incoming")+" "+(call.type==="video"?"video":"voice")+" call · "+call.status+" · "+time+duration;
     info.append(name,details);
     const link=document.createElement("a");link.className="file-download";
     link.href="/direct-call?user_id="+encodeURIComponent(call.user_id);link.textContent="Call again";
@@ -199,6 +199,14 @@ $("decline").onclick=async()=>{
   status("Call declined.");refreshHistory().catch(()=>{});
 };
 window.addEventListener("beforeunload",()=>{
+  if(callId && partner) {
+    // Keepalive sends the end event during navigation so history is accurate.
+    fetch("/api/call/direct/signals",{
+      method:"POST",credentials:"same-origin",keepalive:true,
+      headers:{"Content-Type":"application/json","X-WorkHub-Request":"1"},
+      body:JSON.stringify({call_id:callId,user_id:partner,kind:"leave",payload:""})
+    }).catch(()=>{});
+  }
   for(const track of stream?.getTracks()||[])track.stop();
   if(peer)peer.close();
 });
