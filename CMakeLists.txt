@@ -9,7 +9,14 @@ option(WORKHUB_BUILD_TESTS "Build offline password-security tests" ON)
 find_package(Threads REQUIRED)
 find_package(PostgreSQL REQUIRED)
 find_package(libpqxx CONFIG REQUIRED)
-find_package(unofficial-sodium CONFIG REQUIRED)
+if(MINGW)
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(SODIUM REQUIRED IMPORTED_TARGET libsodium)
+    set(WORKHUB_SODIUM_TARGET PkgConfig::SODIUM)
+else()
+    find_package(unofficial-sodium CONFIG REQUIRED)
+    set(WORKHUB_SODIUM_TARGET unofficial-sodium::sodium)
+endif()
 find_package(CURL REQUIRED)
 find_package(OpenSSL REQUIRED)
 
@@ -31,7 +38,7 @@ target_include_directories(workhub PRIVATE include)
 target_link_libraries(workhub PRIVATE
     Crow::Crow
     libpqxx::pqxx
-    unofficial-sodium::sodium
+    ${WORKHUB_SODIUM_TARGET}
     PostgreSQL::PostgreSQL
     CURL::libcurl
     OpenSSL::SSL
@@ -52,6 +59,6 @@ if(WORKHUB_BUILD_TESTS)
     enable_testing()
     add_executable(workhub_password_test tests/password_test.cpp src/models/User.cpp)
     target_include_directories(workhub_password_test PRIVATE include)
-    target_link_libraries(workhub_password_test PRIVATE unofficial-sodium::sodium)
+    target_link_libraries(workhub_password_test PRIVATE ${WORKHUB_SODIUM_TARGET})
     add_test(NAME password_security COMMAND workhub_password_test)
 endif()
