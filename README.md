@@ -56,3 +56,24 @@ Default: `data/workhub.db`. For a different local database file, set `$env:WORKH
 The HTTP server binds to localhost. Add complete authentication routes, authorization checks, CSRF protections, secure session cookies, error handling, database migrations and integration tests before using WorkHub with real employee records. A local SQLite database is convenient for a single-user or local development setup, not a drop-in replacement for a centralized multi-user server.
 
 **Note:** Source changes have been pushed, but the new MSYS2 and Windows builds have not yet been executed on your computer. If a build fails, provide the first error from the fresh build output.
+
+## Collaboration features (first development iteration)
+
+Separate routes: `/register`, `/login`, `/dashboard`, `/messages`, `/calls`, `/files`. The application uses local SQLite for account records, sessions, direct messages, groups, uploads, and WebRTC call signaling. Registration creates an employee account, sign-in establishes an HttpOnly same-site session cookie, and employee messages are read and written through authenticated endpoints. Files/voice notes (5 MB each) can be sent through messages. Group owners can add registered employees by selecting a group after creating it.
+
+**Calling limitations:** WebRTC peer connections use the public Google STUN service and SQLite-backed signaling polled in the browser. Video/audio calling is experimental and may only connect on compatible local/open networks. It does **not** include a TURN relay, production-scale conferencing SFU, guaranteed group-call reliability, persistent call rooms, call invitations/notifications, screen sharing, or background signaling. Browsers require microphone/camera permission and a secure context (localhost is permitted). Do not expose this dev server to the public Internet.
+
+**Security limitations:** The user interface is an initial integrated feature set rather than production-ready software. Additional work is needed on registration controls, account verification, upload scanning, request-rate limiting, session lifecycle, group management, auditing, stronger CSRF defenses, reliable real-time messaging and deployment.
+
+To update and compile after pulling:
+
+```powershell
+cd "C:\Users\thula\OneDrive\Desktop\c++Wesite"
+git pull origin main
+$env:Path = "C:\msys64\ucrt64\bin;$env:Path"
+cmake --build build-msys2 --parallel 1
+ctest --test-dir build-msys2 --output-on-failure
+.\build-msys2\workhub.exe
+```
+
+Open `http://127.0.0.1:18080/register` and create two test users in different browser profiles to exercise messaging. This repository build has not been run on your Windows machine by ChatGPT.
