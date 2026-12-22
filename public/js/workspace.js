@@ -290,7 +290,7 @@ if(page==="calls"){
       const history=await api("/api/call/history");
       root.replaceChildren();
       if(!history.length){output(root,"No calls yet.");return;}
-      for(const call of history){
+      for(const call of history.slice().sort((a,b)=>b.started_at.localeCompare(a.started_at))){
         const entry=document.createElement("article");entry.className="history-entry";
         const info=document.createElement("div");
         output(info,call.name,"strong");
@@ -298,10 +298,10 @@ if(page==="calls"){
         const when=Number.isNaN(parsed.getTime())?call.started_at:parsed.toLocaleString();
         const seconds=call.duration_seconds;
         const length=seconds?" · "+Math.floor(seconds/60)+"m "+(seconds%60)+"s":"";
-        output(info,(call.direction==="outgoing"?"Outgoing":"Incoming")+" · "+call.status+" · "+when+length);
+        output(info,(call.type==="group"?"Group call":(call.direction==="outgoing"?"Outgoing":"Incoming")+" "+call.type+" call")+" · "+call.status+" · "+when+length);
         const link=document.createElement("a");link.className="file-download";
-        link.href="/direct-call?user_id="+encodeURIComponent(call.user_id);
-        link.textContent="Call again";
+        link.href=call.type==="group"?"/calls":"/direct-call?user_id="+encodeURIComponent(call.user_id);
+        link.textContent=call.type==="group"?"Group calls":"Call again";
         entry.append(info,link);root.append(entry);
       }
     }catch(e){root.textContent="Unable to load call history: "+e.message;}

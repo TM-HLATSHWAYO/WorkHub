@@ -24,7 +24,7 @@ async function refreshHistory(){
 function renderHistory(root,history){
   root.replaceChildren();
   if(!history.length){const p=document.createElement("p");p.textContent="No calls yet.";root.appendChild(p);return;}
-  for(const call of history){
+  for(const call of history.slice().sort((a,b)=>b.started_at.localeCompare(a.started_at))){
     const line=document.createElement("article");line.className="history-entry";
     const info=document.createElement("div");
     const name=document.createElement("strong");name.textContent=call.name;
@@ -32,10 +32,11 @@ function renderHistory(root,history){
     const date=new Date(call.started_at.replace(" ","T")+"Z");
     const time=Number.isNaN(date.getTime())?call.started_at:date.toLocaleString();
     const duration=call.duration_seconds>0?" · "+Math.floor(call.duration_seconds/60)+"m "+(call.duration_seconds%60)+"s":"";
-    details.textContent=(call.direction==="outgoing"?"Outgoing":"Incoming")+" "+(call.type==="video"?"video":"voice")+" call · "+call.status+" · "+time+duration;
+    details.textContent=(call.type==="group"?"Group call":(call.direction==="outgoing"?"Outgoing":"Incoming")+" "+(call.type==="video"?"video":"voice")+" call")+" · "+call.status+" · "+time+duration;
     info.append(name,details);
     const link=document.createElement("a");link.className="file-download";
-    link.href="/direct-call?user_id="+encodeURIComponent(call.user_id);link.textContent="Call again";
+    link.href=call.type==="group"?"/calls":"/direct-call?user_id="+encodeURIComponent(call.user_id);
+    link.textContent=call.type==="group"?"Group calls":"Call again";
     line.append(info,link);root.appendChild(line);
   }
 }

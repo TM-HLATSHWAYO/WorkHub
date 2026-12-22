@@ -114,3 +114,7 @@ Authorization is checked for every list, preview, and download request: only the
 5. Open `/files` and confirm that the same authorized attachment is listed and can be previewed or downloaded.
 
 These changes are committed to the repository but have not been compiled or browser-tested on your Windows computer.
+
+## Call history
+
+WorkHub now displays private voice/video call history and group-call participation in the Calls and Employee Video Call pages. Metadata is stored in SQLite: colleague or group, call direction/type, time, call status, and the duration when timestamps are available. Missed calls are inferred after two minutes without an answer. No audio or video recordings are kept. Historical one-to-one calls made before this update may lack precise connection-duration metadata. Group-call durations rely on join/leave signals and may show an open session when a browser closes unexpectedly. Only the signed-in employee's own calls are returned by the call-history endpoint.
