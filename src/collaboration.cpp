@@ -7,6 +7,7 @@ void registerMessagingRoutes(crow::SimpleApp& app, Database& database);
 void registerCallRoutes(crow::SimpleApp& app, Database& database);
 void registerFileRoutes(crow::SimpleApp& app, Database& database);
 void registerProjectRoutes(crow::SimpleApp& app, Database& database);
+void registerDocumentRoutes(crow::SimpleApp& app, Database& database);
 
 void registerCollaborationRoutes(crow::SimpleApp& app, Database& database) {
     setup(database);
@@ -15,4 +16,5 @@ void registerCollaborationRoutes(crow::SimpleApp& app, Database& database) {
     registerCallRoutes(app,database);
     registerFileRoutes(app,database);
     registerProjectRoutes(app,database);
+    registerDocumentRoutes(app,database);
 }

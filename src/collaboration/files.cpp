@@ -10,7 +10,12 @@ void registerFileRoutes(crow::SimpleApp& app, Database& database) {
             auto data=bodyOf(req);const auto filename=clean(value(data,"name")),mime=value(data,"mime"),encoded=value(data,"data");
             if(filename.empty() || filename.size()>150 || filename.find('/')!=std::string::npos || filename.find('\\')!=std::string::npos)
                 return error("Invalid filename");
-            const std::vector<std::string> types={"application/pdf","image/png","image/jpeg","image/webp","audio/webm","audio/ogg","audio/mp4","video/mp4","video/webm","text/plain"};
+            const std::vector<std::string> types={"application/pdf","image/png","image/jpeg","image/webp","audio/webm","audio/ogg","audio/mp4","video/mp4","video/webm","text/plain","text/csv","text/markdown","application/rtf","text/rtf",
+                "application/msword","application/vnd.ms-excel","application/vnd.ms-powerpoint",
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                "application/vnd.oasis.opendocument.text","application/vnd.oasis.opendocument.spreadsheet"};
             if(std::find(types.begin(),types.end(),mime)==types.end())return error("Unsupported file type");
             if(encoded.size()>7*1024*1024)return error("File is too large (maximum 5 MB)");
             const auto bytes=base64(encoded);if(bytes.empty()||bytes.size()>5*1024*1024)return error("File must be 1 byte–5 MB");
@@ -66,7 +71,9 @@ void registerFileRoutes(crow::SimpleApp& app, Database& database) {
             if(fileId<=0)return error("Invalid file",400);
             auto db=database.connect();
             auto st=sql(db.get(),
-               "SELECT a.disk_path,a.mime,a.filename FROM attachments a WHERE a.id=?1 AND "
+               "SELECT COALESCE((SELECT v.disk_path FROM attachment_versions v "
+               "WHERE v.attachment_id=a.id ORDER BY v.id DESC LIMIT 1),a.disk_path),"
+               "a.mime,a.filename FROM attachments a WHERE a.id=?1 AND "
                "(a.owner_id=?2 OR EXISTS (SELECT 1 FROM conversations m "
                "WHERE m.attachment_id=a.id AND (m.recipient_id=?2 OR "
                "(m.channel_id IS NOT NULL AND EXISTS (SELECT 1 FROM channel_members cm "
@@ -74,12 +81,35 @@ void registerFileRoutes(crow::SimpleApp& app, Database& database) {
                "OR EXISTS (SELECT 1 FROM company_projects p WHERE p.attachment_id=a.id))");
             bind(st.get(),1,static_cast<std::int64_t>(fileId));bind(st.get(),2,me.id);
             if(sqlite3_step(st.get())!=SQLITE_ROW)return error("File not found or access denied",404);
-            const auto path=column(st.get(),0);
+            std::string path=column(st.get(),0);
+            // Version 0 is the untouched original. Other IDs must belong to this document.
+            if(const char* version=req.url_params.get("version")) {
+                const std::string value(version);
+                if(value=="0"){
+                    auto original=sql(db.get(),"SELECT disk_path FROM attachments WHERE id=?1");
+                    bind(original.get(),1,static_cast<std::int64_t>(fileId));
+                    if(sqlite3_step(original.get())!=SQLITE_ROW)return error("Original not found",404);
+                    path=column(original.get(),0);
+                } else {
+                    std::int64_t versionId=0;
+                    try {size_t index=0;versionId=std::stoll(value,&index);if(index!=value.size()||versionId<=0)return error("Invalid version",400);}
+                    catch(...) {return error("Invalid version",400);}
+                    auto historic=sql(db.get(),"SELECT disk_path FROM attachment_versions WHERE attachment_id=?1 AND id=?2");
+                    bind(historic.get(),1,static_cast<std::int64_t>(fileId));bind(historic.get(),2,versionId);
+                    if(sqlite3_step(historic.get())!=SQLITE_ROW)return error("Version not found",404);
+                    path=column(historic.get(),0);
+                }
+            }
             const auto mime=column(st.get(),1);
             const auto filename=column(st.get(),2);
             const std::vector<std::string> allowed={
                 "application/pdf","text/plain","image/png","image/jpeg","image/webp",
-                "audio/webm","audio/ogg","audio/mp4","video/mp4","video/webm"};
+                "audio/webm","audio/ogg","audio/mp4","video/mp4","video/webm","text/csv","text/markdown","application/rtf","text/rtf",
+                "application/msword","application/vnd.ms-excel","application/vnd.ms-powerpoint",
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                "application/vnd.oasis.opendocument.text","application/vnd.oasis.opendocument.spreadsheet"};
             if(std::find(allowed.begin(),allowed.end(),mime)==allowed.end())
                 return error("File type cannot be displayed",415);
             std::ifstream file(path,std::ios::binary);

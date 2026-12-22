@@ -204,6 +204,16 @@ CREATE TABLE IF NOT EXISTS company_projects (
  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_company_projects_created ON company_projects(id DESC);
+CREATE TABLE IF NOT EXISTS attachment_versions (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ attachment_id INTEGER NOT NULL REFERENCES attachments(id) ON DELETE CASCADE,
+ editor_id INTEGER NOT NULL REFERENCES users(id),
+ disk_path TEXT NOT NULL,
+ byte_size INTEGER NOT NULL,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_attachment_versions_file ON attachment_versions(attachment_id,id DESC);
+
 )SQL";
     char* e=nullptr;int result=sqlite3_exec(db.get(),statements,nullptr,nullptr,&e);
     if(result!=SQLITE_OK) {std::string msg=e?e:"schema error";sqlite3_free(e);throw std::runtime_error(msg);}
