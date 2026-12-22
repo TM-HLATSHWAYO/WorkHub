@@ -1,9 +1,21 @@
-# Local configuration and secrets
+# Secrets, user data and SQLite journal files
 .env
 .env.*
 !.env.example
+data/
+*.db
+*.sqlite
+*.sqlite3
+*.db-shm
+*.db-wal
 
-# Compiled binaries and build output
+# Local dependencies and build artifacts
+vcpkg_installed/
+build/
+build-msys2/
+cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
 *.exe
 *.o
 *.obj
@@ -11,18 +23,6 @@
 *.so
 *.a
 *.pdb
-build/
-cmake-build-*/
-CMakeFiles/
-CMakeCache.txt
-
-# Local editors and OS metadata
 .vscode/
 .DS_Store
 Thumbs.db
-
-# vcpkg manifest-mode installed packages
-vcpkg_installed/
-
-# Separate MSYS2/Ninja build artifacts
-build-msys2/
