@@ -453,6 +453,35 @@ void registerCollaborationRoutes(crow::SimpleApp& app, Database& database) {
                 items.push_back(std::move(item));
             }
             if(rc!=SQLITE_DONE)throw std::runtime_error(sqlite3_errmsg(db.get()));
+            // Include group-call sessions joined by this employee.
+            auto groups=sql(db.get(),
+                "SELECT c.name,s.channel_id,s.created_at,"
+                "(SELECT MIN(x.created_at) FROM call_signals x "
+                " WHERE x.channel_id=s.channel_id AND x.sender_id=s.sender_id "
+                " AND x.kind='leave' AND x.id>s.id) "
+                "FROM call_signals s JOIN channels c ON c.id=s.channel_id "
+                "WHERE s.kind='join' AND s.sender_id=?1 ORDER BY s.id DESC LIMIT 100");
+            bind(groups.get(),1,me.id);
+            int grc=SQLITE_OK;
+            while((grc=sqlite3_step(groups.get()))==SQLITE_ROW){
+                const auto joined=column(groups.get(),2),left=column(groups.get(),3);
+                std::int64_t seconds=0;
+                auto duration=sql(db.get(),
+                    "SELECT MAX(0,strftime('%s',COALESCE(?2,CURRENT_TIMESTAMP))-strftime('%s',?1))");
+                bind(duration.get(),1,joined);bind(duration.get(),2,left);
+                if(sqlite3_step(duration.get())==SQLITE_ROW)seconds=number(duration.get(),0);
+                crow::json::wvalue item;
+                item["call_id"]="group-"+std::to_string(number(groups.get(),1))+"-"+joined;
+                item["direction"]="group";
+                item["user_id"]=0;
+                item["name"]=column(groups.get(),0);
+                item["started_at"]=joined;
+                item["status"]=left.empty()?"joined":"completed";
+                item["duration_seconds"]=seconds;
+                item["type"]="group";
+                items.push_back(std::move(item));
+            }
+            if(grc!=SQLITE_DONE)throw std::runtime_error(sqlite3_errmsg(db.get()));
             return json(crow::json::wvalue(std::move(items)));
         }catch(const std::exception& e){
             std::cerr<<"Call history failed: "<<e.what()<<'\n';
