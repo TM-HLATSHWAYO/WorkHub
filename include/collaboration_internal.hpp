@@ -240,17 +240,30 @@ inline crow::json::wvalue messageRow(sqlite3_stmt* st) {
 }
 inline std::vector<unsigned char> base64(const std::string& input) {
     static const std::string alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    if(input.empty() || input.size()%4!=0) throw std::runtime_error("Invalid base64");
-    std::vector<unsigned char> out;out.reserve(input.size()*3/4);
-    int bits=0,buffer=0;bool padding=false;
-    for(char c:input) {
-        if(c=='=') {padding=true;continue;}
-        if(padding) throw std::runtime_error("Invalid base64 padding");
-        auto i=alphabet.find(c);
-        if(i==std::string::npos) throw std::runtime_error("Invalid base64 character");
-        buffer=(buffer<<6)|static_cast<int>(i);bits+=6;
-        if(bits>=8){bits-=8;out.push_back(static_cast<unsigned char>((buffer>>bits)&255));}
+    if(input.empty() || input.size()%4!=0)throw std::runtime_error("Invalid base64 length");
+    std::size_t padding=0;
+    if(input.back()=='=')++padding;
+    if(input.size()>1 && input[input.size()-2]=='=')++padding;
+    const auto contentLength=input.size()-padding;
+    std::vector<unsigned char> out;
+    out.reserve(contentLength*3/4);
+    unsigned int buffer=0;
+    int bits=0;
+    for(std::size_t position=0;position<contentLength;++position) {
+        const auto index=alphabet.find(input[position]);
+        if(index==std::string::npos)throw std::runtime_error("Invalid base64 character or padding");
+        buffer=(buffer<<6)|static_cast<unsigned int>(index);
+        bits+=6;
+        if(bits>=8) {
+            bits-=8;
+            out.push_back(static_cast<unsigned char>((buffer>>bits)&0xffu));
+        }
+        // Retain only the unused bits, avoiding integer overflow on long uploads.
+        buffer&=(1u<<bits)-1u;
     }
+    if((padding==0 && bits!=0)||(padding==1 && bits!=2)||
+       (padding==2 && bits!=4)||buffer!=0)
+        throw std::runtime_error("Invalid base64 padding");
     return out;
 }
 }
