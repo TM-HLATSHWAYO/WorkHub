@@ -43,13 +43,33 @@ if (page==="dashboard") (async () => {
   try {const people=await getPeople();const el=$("people");
     people.filter(person=>person.id!==me.id).forEach(person=>output(el,(person.name||person.email)+" · "+person.role));
     if (people.length===1)output(el,"No other employees have registered yet.");
+    const inbox=await api("/api/inbox");
+    const list=$("inbox");
+    if(list) {
+      if(!inbox.some(p=>p.last_message_id))output(list,"No messages yet. Start a conversation with a colleague.");
+      for(const person of inbox.filter(p=>p.last_message_id)) {
+        const link=document.createElement("a");
+        link.href="/messages?user_id="+encodeURIComponent(person.id);
+        link.className="inbox-item";
+        const summary=document.createElement("strong");
+        summary.textContent=person.name + (person.unread ? " · "+person.unread+" unread" : "");
+        const preview=document.createElement("span");
+        preview.textContent=(person.last_sender_id===me.id?"You: ":"")+ (person.last_message||"File attachment");
+        link.append(summary,preview);list.append(link);
+      }
+    }
   }catch(e){notice(e.message);}
 })();
 if(page==="messages") {
-  let choice=null, poll=null, voiceRecorder=null, voiceChunks=[], voiceBlob=null;
+  let choice=null, poll=null, voiceRecorder=null, voiceChunks=[], voiceBlob=null, contacts=[];
   const thread=$("thread"), peoplePanel=$("people"), channelsPanel=$("channels");
   function setChoice(kind,id,name) {
     choice={kind,id,name};$("conversationTitle").textContent=name;
+    const callButton=$("callColleague");
+    if(callButton) {
+      callButton.hidden=kind!=="user";
+      callButton.href="/direct-call?user_id="+encodeURIComponent(id);
+    }
     for(const el of document.querySelectorAll(".selection"))el.classList.remove("selected");
     refresh();
     if(poll)clearInterval(poll);
@@ -64,18 +84,48 @@ if(page==="messages") {
     thread.replaceChildren();
     for(const message of messages){
       const item=document.createElement("div");item.className="bubble"+(message.sender_id===currentUser.id?" mine":"");
-      output(item,(message.sender_id===currentUser.id?"You":"Employee #"+message.sender_id)+": "+message.body);
+      output(item,(message.sender_id===currentUser.id?"You":selected.name)+": "+message.body);
+      if(message.body && message.sender_id!==currentUser.id){
+        const reply=document.createElement("button");
+        reply.type="button";reply.className="reply-button";reply.textContent="Reply";
+        reply.addEventListener("click",()=>{
+          const textarea=$("messageForm").querySelector("textarea");
+          textarea.value="Replying to: "+message.body.slice(0,100)+"\n";
+          textarea.focus();textarea.setSelectionRange(textarea.value.length,textarea.value.length);
+        });
+        item.appendChild(reply);
+      }
       if(message.file_id>0)item.appendChild(fileLink(message.file_id,message.filename));
       output(item,message.created_at,"small");thread.appendChild(item);
     }
     thread.scrollTop=thread.scrollHeight;
+    if(selected.kind==="user"){
+      await send("/api/messages/read",{user_id:selected.id}).catch(()=>{});
+      updateInbox().catch(()=>{});
+    }
+  }
+  async function updateInbox(){
+    contacts=await api("/api/inbox");
+    const panel=$("people");
+    panel.replaceChildren();
+    for(const p of contacts){
+      const unread=p.unread>0?" · "+p.unread+" unread":"";
+      const preview=p.last_message ? " — "+p.last_message.slice(0,45) : "";
+      const item=button(panel,p.name+unread+preview,()=>setChoice("user",p.id,p.name));
+      item.classList.toggle("selected",choice?.kind==="user"&&choice.id===p.id);
+      const link=document.createElement("a");
+      link.href="/direct-call?user_id="+encodeURIComponent(p.id);
+      link.className="call-link";link.textContent="Video call "+p.name;
+      panel.appendChild(link);
+    }
   }
   async function loadContacts(){
-    const people=await getPeople(), groups=await getGroups();
-    peoplePanel.replaceChildren();channelsPanel.replaceChildren();
-    for(const p of people.filter(x=>x.id!==currentUser.id))
-      button(peoplePanel,p.name||p.email,()=>setChoice("user",p.id,p.name||p.email));
+    const groups=await getGroups();
+    await updateInbox();channelsPanel.replaceChildren();
     for(const g of groups)button(channelsPanel,g.name,()=>setChoice("channel",g.id,g.name));
+    const requested=Number(new URLSearchParams(location.search).get("user_id")||0);
+    const person=contacts.find(p=>p.id===requested);
+    if(person)setChoice("user",person.id,person.name);
   }
   $("groupForm").addEventListener("submit",async e=>{
     e.preventDefault();try{
