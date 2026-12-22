@@ -91,25 +91,26 @@ bool localHost(const std::string& hostname) {
     return (a==10)||(a==172&&b>=16&&b<=31)||(a==192&&b==168);
 }
 bool sameOrigin(const crow::request& req) {
-    if(req.get_header_value("X-WorkHub-Request")!="1") return false;
+    if(req.get_header_value("X-WorkHub-Request")!="1")return false;
     const std::string host=req.get_header_value("Host");
-    if(host.empty() || host.find_first_of("/\\@ \r\n\t")!=std::string::npos)return false;
-    // Parse exact host:port so a different website cannot impersonate WorkHub.
+    const std::string origin=req.get_header_value("Origin");
+    if(host.empty() || origin.empty() ||
+       host.find_first_of("/\\@ \r\n\t")!=std::string::npos)return false;
+
+    // Explicit HTTPS reverse-proxy host is a separate permitted exact origin.
+    const char* configured=std::getenv("WORKHUB_PUBLIC_ORIGIN");
+    if(configured && *configured) {
+        const std::string expected(configured);
+        if(expected.size()>8 && expected.rfind("https://",0)==0 &&
+           expected.find_first_of("/\\@ \r\n\t",8)==std::string::npos &&
+           origin==expected && host==expected.substr(8))return true;
+    }
+
+    // Otherwise allow only the loopback or private LAN address on the configured port.
     const auto colon=host.rfind(':');
     if(colon==std::string::npos || host.substr(colon+1)!="18080")return false;
-    const auto name=host.substr(0,colon);
-    if(!localHost(name))return false;
-    const auto origin=req.get_header_value("Origin");
-    if(origin.empty())return false; // All browser POST requests from the UI include Origin.
-    if(origin=="http://"+host)return true;
-    // When accessed through a trusted HTTPS reverse proxy (such as Tailscale Serve),
-    // explicitly configure the browser-visible origin. Never trust arbitrary origins.
-    const char* configured=std::getenv("WORKHUB_PUBLIC_ORIGIN");
-    if(!configured || !*configured)return false;
-    const std::string expected(configured);
-    if(expected.size()<9 || expected.rfind("https://",0)!=0 ||
-       expected.find_first_of("/\\@ \r\n\t",8)!=std::string::npos)return false;
-    return origin==expected && host==expected.substr(8);
+    if(!localHost(host.substr(0,colon)))return false;
+    return origin=="http://"+host;
 }
 std::string cookie(const crow::request& req) {
     const std::string h=req.get_header_value("Cookie");
