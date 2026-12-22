@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <iostream>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -195,21 +196,67 @@ void registerCollaborationRoutes(crow::SimpleApp& app, Database& database) {
             const auto mail=email(value(data,"email"));
             const auto password=value(data,"password");
             if(fullName.size()<2 || fullName.size()>120 || !emailOK(mail) || password.size()<12 || password.size()>128)
-                return error("Enter your name, valid email and a password of 12–128 characters");
-            std::string hash,reason;
-            if(!Auth::hashPassword(password,hash,reason)) return error(reason);
+                return error("Enter your name, a valid email and a password of 12–128 characters");
             auto db=database.connect();
-            {auto st=sql(db.get(),"INSERT INTO users(email,password_hash,role,status) VALUES(?1,?2,'employee','active')");
-             bind(st.get(),1,mail);bind(st.get(),2,hash);
-             if(sqlite3_step(st.get())!=SQLITE_DONE) return error("Account already exists or could not be created",409);}
-            const auto id=sqlite3_last_insert_rowid(db.get());
-            {auto st=sql(db.get(),"INSERT INTO employees(user_id,first_name,last_name,employment_status) VALUES(?1,?2,'','active')");
-             bind(st.get(),1,id);bind(st.get(),2,fullName);finish(db.get(),st.get());}
-            SessionManager sessions;const auto token=sessions.generateToken();std::string reason2;
-            if(!sessions.createSession(id,token,reason2)) return error("Account created; please sign in",500);
+            // Only report a duplicate when a matching account actually exists.
+            {
+                auto existing=sql(db.get(),"SELECT 1 FROM users WHERE email = ?1 COLLATE NOCASE LIMIT 1");
+                bind(existing.get(),1,mail);
+                const int result=sqlite3_step(existing.get());
+                if(result==SQLITE_ROW) return error("An account with this email already exists. Please sign in.",409);
+                if(result!=SQLITE_DONE) throw std::runtime_error(sqlite3_errmsg(db.get()));
+            }
+
+            std::string hash,hashError;
+            if(!Auth::hashPassword(password,hash,hashError)) return error(hashError);
+            std::int64_t id=0;
+            // Commit both rows together. A failed employee insert must not leave an orphan login.
+            const int begin=sqlite3_exec(db.get(),"BEGIN IMMEDIATE",nullptr,nullptr,nullptr);
+            if(begin!=SQLITE_OK) throw std::runtime_error(std::string("Unable to start account transaction: ")+sqlite3_errmsg(db.get()));
+            try {
+                {
+                    auto st=sql(db.get(),"INSERT INTO users(email,password_hash,role,status) VALUES(?1,?2,'employee','active')");
+                    bind(st.get(),1,mail);bind(st.get(),2,hash);
+                    const int result=sqlite3_step(st.get());
+                    if(result!=SQLITE_DONE) {
+                        const int extended=sqlite3_extended_errcode(db.get());
+                        if(extended==SQLITE_CONSTRAINT_UNIQUE || extended==SQLITE_CONSTRAINT_PRIMARYKEY)
+                            throw std::invalid_argument("An account with this email already exists. Please sign in.");
+                        throw std::runtime_error(std::string("SQLite users insert failed: ")+sqlite3_errmsg(db.get()));
+                    }
+                }
+                id=sqlite3_last_insert_rowid(db.get());
+                const auto split=fullName.find(' ');
+                const auto first=split==std::string::npos?fullName:fullName.substr(0,split);
+                const auto last=split==std::string::npos?std::string(""):clean(fullName.substr(split+1));
+                {
+                    auto st=sql(db.get(),"INSERT INTO employees(user_id,first_name,last_name,employment_status) VALUES(?1,?2,?3,'active')");
+                    bind(st.get(),1,id);bind(st.get(),2,first);bind(st.get(),3,last);
+                    finish(db.get(),st.get());
+                }
+                if(sqlite3_exec(db.get(),"COMMIT",nullptr,nullptr,nullptr)!=SQLITE_OK)
+                    throw std::runtime_error(std::string("SQLite commit failed: ")+sqlite3_errmsg(db.get()));
+            } catch(const std::exception& exception) {
+                sqlite3_exec(db.get(),"ROLLBACK",nullptr,nullptr,nullptr);
+                if(dynamic_cast<const std::invalid_argument*>(&exception))
+                    return error(exception.what(),409);
+                std::cerr << "WorkHub registration error (" << database.path() << "): " << exception.what() << '\n';
+                return error("Account could not be created. Check WorkHub server output for the database error.",500);
+            }
+
+            SessionManager sessions;const auto token=sessions.generateToken();std::string reason;
+            if(!sessions.createSession(id,token,reason)) {
+                std::cerr << "WorkHub registration session error: " << reason << '\n';
+                return error("Account created. Please use Sign in to continue.",500);
+            }
             crow::json::wvalue result;result["id"]=id;result["name"]=fullName;
-            auto resp=json(std::move(result),201);resp.set_header("Set-Cookie",cookieHeader(token,604800));return resp;
-        }catch(const std::exception& e){return error(e.what(),400);}
+            auto resp=json(std::move(result),201);
+            resp.set_header("Set-Cookie",cookieHeader(token,604800));
+            return resp;
+        } catch(const std::exception& exception) {
+            std::cerr << "WorkHub registration request failed: " << exception.what() << '\n';
+            return error("Unable to complete registration. Check the server output.",500);
+        }
     });
     CROW_ROUTE(app,"/api/auth/login").methods(crow::HTTPMethod::POST)([&database](const crow::request& req) {
         if(!sameOrigin(req)) return error("Invalid request origin",403);
