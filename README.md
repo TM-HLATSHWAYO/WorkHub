@@ -97,3 +97,20 @@ The authenticated workspace now includes:
 5. Click **Start video call** in that conversation. On the recipient's WorkHub dashboard or messages page, choose **Answer call**. Grant microphone/camera permissions on the call screen. End the call using **End call**.
 
 **Limitations:** This is a development implementation, not production-ready video conferencing. The WorkHub server currently listens only on `127.0.0.1`; different computers cannot access it until WorkHub is deployed with secure HTTPS, proper authentication policies, and a publicly reachable signaling server. A TURN relay is needed for reliable calls across different networks, and a selective forwarding unit (SFU) is recommended for large group calls. Call invitations currently require the recipient to keep WorkHub open. No push notifications are implemented. Test and secure the application before using real employee information.
+
+
+## View, listen to and download shared files inside WorkHub
+
+In **Messages**, each supported attachment now has a **Listen**, **Watch**, or **View** action along with a separate **Download** option. On the **Files** page, employees see up to 250 of their own or shared attachments and may use the same actions. The in-app preview supports voice notes (`audio/webm`, `audio/ogg`, `audio/mp4`), video (`video/mp4`, `video/webm`), PDF, PNG/JPEG/WebP images, and plain-text documents. Previews are modal; close them to stop playback. Download forces an attachment response, while preview uses an inline, authenticated response. Files remain in `data/uploads/` and metadata in SQLite, not in Git.
+
+Authorization is checked for every list, preview, and download request: only the uploader or an authorized conversation recipient/group member may open an attachment. The server does not expose an arbitrary filesystem path. Maximum upload size remains **5 MB**; large video uploads, Word document rendering, malware scanning, quotas and streaming/range support are not implemented. Word/Excel files are not previewable or uploadable in this version. Browser availability and supported codecs vary.
+
+### Test attachments
+
+1. Stop any running `workhub.exe`. In PowerShell from the repo root run `git pull origin main`, then `$env:Path = "C:\msys64\ucrt64\bin;$env:Path"` and `cmake --build build-msys2 --parallel 1`.
+2. Start `.\build-msys2\workhub.exe` and sign in.
+3. Open `/messages`, choose a colleague, attach a small PDF/image/audio/video/text file, and press Send.
+4. Open the attachment with **View**, **Listen**, or **Watch** without leaving WorkHub. Press **Download** to save it to the computer.
+5. Open `/files` and confirm that the same authorized attachment is listed and can be previewed or downloaded.
+
+These changes are committed to the repository but have not been compiled or browser-tested on your Windows computer.
