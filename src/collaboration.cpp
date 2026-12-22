@@ -145,6 +145,23 @@ CREATE TABLE IF NOT EXISTS call_signals (
  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_call_signals ON call_signals(channel_id,id);
+CREATE TABLE IF NOT EXISTS dm_reads (
+ user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ partner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ last_read_id INTEGER NOT NULL DEFAULT 0,
+ PRIMARY KEY(user_id,partner_id)
+);
+CREATE TABLE IF NOT EXISTS direct_call_signals (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ call_id TEXT NOT NULL,
+ sender_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ recipient_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ kind TEXT NOT NULL CHECK(kind IN ('invite','accept','offer','answer','ice','leave','decline')),
+ payload TEXT NOT NULL DEFAULT '',
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_direct_signal_lookup
+ ON direct_call_signals(recipient_id,call_id,id);
 )SQL";
     char* e=nullptr;int result=sqlite3_exec(db.get(),statements,nullptr,nullptr,&e);
     if(result!=SQLITE_OK) {std::string msg=e?e:"schema error";sqlite3_free(e);throw std::runtime_error(msg);}
@@ -301,6 +318,134 @@ void registerCollaborationRoutes(crow::SimpleApp& app, Database& database) {
     CROW_ROUTE(app,"/api/me")([](const crow::request& req) {
         const auto me=actor(req);if(!me.id) return error("Sign in required",401);
         crow::json::wvalue result;result["id"]=me.id;result["email"]=me.email;result["role"]=me.role;return json(std::move(result));
+    });
+    // Inbox contains the latest direct message with each colleague and the unread count.
+    CROW_ROUTE(app,"/api/inbox")([&database](const crow::request& req) {
+        const auto me=actor(req);if(!me.id)return error("Sign in required",401);
+        try {
+            auto db=database.connect();
+            auto st=sql(db.get(),
+                "SELECT p.id,p.email,COALESCE(NULLIF(TRIM(e.first_name || ' ' || e.last_name),''),p.email),"
+                "COALESCE(m.id,0),COALESCE(m.body,''),COALESCE(m.sender_id,0),COALESCE(m.created_at,''),"
+                "(SELECT COUNT(*) FROM conversations unread "
+                "WHERE unread.sender_id=p.id AND unread.recipient_id=?1 "
+                "AND unread.id>COALESCE((SELECT last_read_id FROM dm_reads "
+                "WHERE user_id=?1 AND partner_id=p.id),0)) "
+                "FROM users p LEFT JOIN employees e ON e.user_id=p.id "
+                "LEFT JOIN conversations m ON m.id=(SELECT MAX(c.id) FROM conversations c "
+                "WHERE (c.sender_id=p.id AND c.recipient_id=?1) "
+                "OR (c.sender_id=?1 AND c.recipient_id=p.id)) "
+                "WHERE p.id<>?1 AND p.status='active' "
+                "ORDER BY m.id DESC,p.email LIMIT 500");
+            bind(st.get(),1,me.id);
+            crow::json::wvalue::list list;
+            while(sqlite3_step(st.get())==SQLITE_ROW){
+                crow::json::wvalue item;
+                item["id"]=number(st.get(),0);item["email"]=column(st.get(),1);
+                item["name"]=column(st.get(),2);item["last_message_id"]=number(st.get(),3);
+                item["last_message"]=column(st.get(),4);item["last_sender_id"]=number(st.get(),5);
+                item["last_at"]=column(st.get(),6);item["unread"]=number(st.get(),7);
+                list.push_back(std::move(item));
+            }
+            return json(crow::json::wvalue(std::move(list)));
+        }catch(const std::exception& e){std::cerr<<"Inbox query failed: "<<e.what()<<'\n';return error("Unable to load inbox",500);}
+    });
+    CROW_ROUTE(app,"/api/messages/read").methods(crow::HTTPMethod::POST)([&database](const crow::request& req) {
+        if(!sameOrigin(req))return error("Invalid request origin",403);
+        const auto me=actor(req);if(!me.id)return error("Sign in required",401);
+        try{
+            const auto body=bodyOf(req);const auto partner=integer(body,"user_id");
+            auto db=database.connect();
+            if(partner<=0 || partner==me.id || !userExists(db.get(),partner))
+                return error("Invalid colleague",400);
+            auto st=sql(db.get(),
+              "INSERT INTO dm_reads(user_id,partner_id,last_read_id) "
+              "VALUES(?1,?2,COALESCE((SELECT MAX(id) FROM conversations "
+              "WHERE sender_id=?2 AND recipient_id=?1),0)) "
+              "ON CONFLICT(user_id,partner_id) DO UPDATE SET "
+              "last_read_id=MAX(last_read_id,excluded.last_read_id)");
+            bind(st.get(),1,me.id);bind(st.get(),2,partner);finish(db.get(),st.get());
+            crow::json::wvalue out;out["ok"]=true;return json(std::move(out));
+        }catch(const std::exception& e){std::cerr<<"Read marker failed: "<<e.what()<<'\n';return error("Could not mark messages read",500);}
+    });
+    // One-to-one call invitations. Recipient must actively accept camera/microphone access.
+    CROW_ROUTE(app,"/api/call/direct/invites")([&database](const crow::request& req) {
+        const auto me=actor(req);if(!me.id)return error("Sign in required",401);
+        try {
+            auto db=database.connect();
+            auto st=sql(db.get(),
+                "SELECT s.call_id,s.sender_id,COALESCE(NULLIF(TRIM(e.first_name || ' ' || e.last_name),''),u.email),s.id "
+                "FROM direct_call_signals s "
+                "JOIN users u ON u.id=s.sender_id AND u.status='active' "
+                "LEFT JOIN employees e ON e.user_id=u.id "
+                "WHERE s.recipient_id=?1 AND s.kind='invite' "
+                "AND s.created_at>datetime('now','-2 minutes') "
+                "AND NOT EXISTS (SELECT 1 FROM direct_call_signals x WHERE x.call_id=s.call_id "
+                "AND x.kind IN ('leave','decline')) "
+                "ORDER BY s.id DESC LIMIT 10");
+            bind(st.get(),1,me.id);
+            crow::json::wvalue::list list;
+            while(sqlite3_step(st.get())==SQLITE_ROW){
+                crow::json::wvalue item;
+                item["call_id"]=column(st.get(),0);item["from"]=number(st.get(),1);
+                item["name"]=column(st.get(),2);list.push_back(std::move(item));
+            }
+            return json(crow::json::wvalue(std::move(list)));
+        }catch(const std::exception& e){std::cerr<<"Call invites failed: "<<e.what()<<'\n';return error("Unable to load call invitations",500);}
+    });
+    CROW_ROUTE(app,"/api/call/direct/signals").methods(crow::HTTPMethod::GET)([&database](const crow::request& req) {
+        const auto me=actor(req);if(!me.id)return error("Sign in required",401);
+        try{
+            const auto partner=std::stoll(req.url_params.get("user_id")?req.url_params.get("user_id"):"0");
+            const auto after=std::stoll(req.url_params.get("after")?req.url_params.get("after"):"0");
+            const std::string callId=req.url_params.get("call_id")?req.url_params.get("call_id"):"";
+            auto db=database.connect();
+            if(partner<=0 || partner==me.id || callId.size()<16 || callId.size()>100 || !userExists(db.get(),partner))
+                return error("Invalid call",400);
+            auto st=sql(db.get(),
+                "SELECT id,sender_id,kind,payload FROM direct_call_signals "
+                "WHERE call_id=?1 AND sender_id=?2 AND recipient_id=?3 "
+                "AND id>?4 ORDER BY id LIMIT 100");
+            bind(st.get(),1,callId);bind(st.get(),2,partner);bind(st.get(),3,me.id);
+            bind(st.get(),4,after);
+            crow::json::wvalue::list list;
+            while(sqlite3_step(st.get())==SQLITE_ROW){
+                crow::json::wvalue item;item["id"]=number(st.get(),0);item["from"]=number(st.get(),1);
+                item["kind"]=column(st.get(),2);item["payload"]=column(st.get(),3);
+                list.push_back(std::move(item));
+            }
+            return json(crow::json::wvalue(std::move(list)));
+        }catch(const std::exception&){return error("Invalid call request",400);}
+    });
+    CROW_ROUTE(app,"/api/call/direct/signals").methods(crow::HTTPMethod::POST)([&database](const crow::request& req) {
+        if(!sameOrigin(req))return error("Invalid request origin",403);
+        const auto me=actor(req);if(!me.id)return error("Sign in required",401);
+        try{
+            const auto body=bodyOf(req);
+            const auto partner=integer(body,"user_id");
+            const auto callId=value(body,"call_id"),kind=value(body,"kind"),payload=value(body,"payload");
+            if(partner<=0 || partner==me.id || callId.size()<16 || callId.size()>100 ||
+                (kind!="invite" && kind!="accept" && kind!="offer" && kind!="answer" &&
+                 kind!="ice" && kind!="leave" && kind!="decline") || payload.size()>32000)
+                return error("Invalid call signal",400);
+            auto db=database.connect();
+            if(!userExists(db.get(),partner))return error("Colleague is not available",404);
+            if(kind!="invite"){
+                auto exists=sql(db.get(),
+                    "SELECT 1 FROM direct_call_signals WHERE call_id=?1 AND kind='invite' "
+                    "AND ((sender_id=?2 AND recipient_id=?3) OR (sender_id=?3 AND recipient_id=?2)) "
+                    "LIMIT 1");
+                bind(exists.get(),1,callId);bind(exists.get(),2,me.id);bind(exists.get(),3,partner);
+                if(sqlite3_step(exists.get())!=SQLITE_ROW)return error("Call invitation not found",404);
+            }
+            auto st=sql(db.get(),
+                "INSERT INTO direct_call_signals(call_id,sender_id,recipient_id,kind,payload) "
+                "VALUES(?1,?2,?3,?4,?5)");
+            bind(st.get(),1,callId);bind(st.get(),2,me.id);bind(st.get(),3,partner);
+            bind(st.get(),4,kind);bind(st.get(),5,payload);finish(db.get(),st.get());
+            crow::json::wvalue out;out["id"]=sqlite3_last_insert_rowid(db.get());
+            return json(std::move(out),201);
+        }catch(const std::exception& e){std::cerr<<"Call signaling error: "<<e.what()<<'\n';return error("Call signaling unavailable",500);}
     });
     CROW_ROUTE(app,"/api/people")([&database](const crow::request& req) {
         if(!actor(req).id) return error("Sign in required",401);
