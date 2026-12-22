@@ -153,26 +153,8 @@ To test: stop WorkHub, pull `main`, rebuild, sign in, open **Projects**, upload 
 These changes were reviewed for API/route wiring and JavaScript syntax, but must still be compiled and tested on your Windows computer.
 
 
-## Document editing and revisions
+## Document viewing and downloads
 
-WorkHub supports **in-app text editing** for plain-text (`.txt`), CSV (`.csv`) and Markdown (`.md`) files. From the **Files**, **Messages**, or **Projects** page, choose **Edit / versions** next to an uploaded document, edit the text and choose **Save text revision**.
+WorkHub allows employees to upload, view supported formats, and download Word, Excel, PDF, text, CSV, Markdown, OpenDocument and other accepted files through **Messages**, **Files** and **Projects**. The **Edit / versions** action and document revision editing page have been removed.
 
-Uploads now also accept Microsoft Word (`.doc`, `.docx`), Excel (`.xls`, `.xlsx`), PowerPoint (`.ppt`, `.pptx`), PDF (`.pdf`), OpenDocument (`.odt`, `.ods`) and RTF (`.rtf`) files, in addition to supported audio, images and video. For Office, PDF and OpenDocument formats, use **Download latest**, make changes in a compatible desktop or mobile editor and **Save revised document** in WorkHub. WorkHub **does not yet contain a full in-browser Word/Excel/PDF editing engine**. To edit these proprietary/complex formats directly within a browser while preserving document formatting, a separately deployed solution such as ONLYOFFICE Docs or Collabora Online is needed, along with authenticated document-server integration.
-
-### Saving, permissions and versions
-
-- The uploaded original is never overwritten. Each successful save creates another version under `data/uploads/`, referenced from the SQLite `attachment_versions` table.
-- The latest revision is displayed and downloaded from the existing file URL. The **Version history** list offers downloads of older revisions, including the original.
-- Only the uploader can edit a message attachment. A document attached to a company project is editable by any authenticated employee, consistent with current company-wide project sharing. Recipients may view/download other shared files without changing them.
-- WorkHub checks the previous version ID during save. If another colleague has saved first, the stale save returns **409 Conflict** and instructs the employee to reload. Editing is limited to 5 MB per revision.
-- Versions, like the original files, are stored on the computer hosting WorkHub, **not in GitHub**. There is no malware scanning, file-type signature verification, document locking or simultaneous document editing yet. Do not upload sensitive company documents without adding project access controls.
-
-### Testing the editor
-
-1. Stop WorkHub, pull `main`, rebuild, and restart the application.
-2. Upload a `.txt` file via Messages or Projects. Open **Edit / versions**, change the text, and save. Confirm you can download both the original and the latest revision.
-3. Upload a small `.docx`, `.xlsx` or `.pdf`. Download it, edit it with a compatible application, then upload the revised file with the same extension. Confirm the latest revision can be downloaded.
-4. Sign in with a second employee. Confirm that company project documents are editable, but private message attachments owned by the first employee are read-only.
-5. Try saving an outdated version after another employee has made a change; WorkHub should reject it instead of silently overwriting their revision.
-
-The routes and JavaScript have been reviewed for syntax and wiring, but Windows compilation and end-to-end editing tests must still be run on your computer.
+The original upload files, any previously saved document revisions, and related SQLite records are not deleted by this interface change. For a document with historical revisions, the existing file-download endpoint still serves the most recently saved revision. There is no in-app document editing or revision-saving endpoint in the current build.
