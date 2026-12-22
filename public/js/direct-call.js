@@ -13,7 +13,32 @@ const post=(path,body)=>api(path,{method:"POST",body:JSON.stringify(body)});
 const config={iceServers:[{urls:"stun:stun.l.google.com:19302"}]};
 let me=null, partner=0, callId="",stream=null,peer=null,last=0;
 let polling=false,invitesPolling=false,initiator=false,signalTimer=null,inviteTimer=null,seenInvites=new Set();
-let queuedIce=[];
+let queuedIce=[],connectionReported=false;
+async function refreshHistory(){
+  const root=$("callHistory");if(!root)return;
+  try {
+    const history=await api("/api/call/history");
+    renderHistory(root,history);
+  } catch(e){root.textContent="Unable to load call history: "+e.message;}
+}
+function renderHistory(root,history){
+  root.replaceChildren();
+  if(!history.length){const p=document.createElement("p");p.textContent="No calls yet.";root.appendChild(p);return;}
+  for(const call of history){
+    const line=document.createElement("article");line.className="history-entry";
+    const info=document.createElement("div");
+    const name=document.createElement("strong");name.textContent=call.name;
+    const details=document.createElement("p");
+    const date=new Date(call.started_at.replace(" ","T")+"Z");
+    const time=Number.isNaN(date.getTime())?call.started_at:date.toLocaleString();
+    const duration=call.duration_seconds>0?" · "+Math.floor(call.duration_seconds/60)+"m "+(call.duration_seconds%60)+"s":"";
+    details.textContent=(call.direction==="outgoing"?"Outgoing":"Incoming")+" · "+call.status+" · "+time+duration;
+    info.append(name,details);
+    const link=document.createElement("a");link.className="file-download";
+    link.href="/direct-call?user_id="+encodeURIComponent(call.user_id);link.textContent="Call again";
+    line.append(info,link);root.appendChild(line);
+  }
+}
 function showActive(active) {
   $("callVideo").disabled=active;$("callAudio").disabled=active;$("hangup").disabled=!active;
   $("colleague").disabled=active;
@@ -31,7 +56,8 @@ function stopLocal() {
 function reset(text) {
   if(signalTimer)clearInterval(signalTimer);
   signalTimer=null;polling=false;stopLocal();
-  partner=0;callId="";last=0;initiator=false;
+  partner=0;callId="";last=0;initiator=false;connectionReported=false;
+  refreshHistory().catch(()=>{});
   showActive(false);status(text||"Call ended.");
 }
 async function hangup(kind="leave") {
@@ -56,7 +82,10 @@ function makePeer(){
   peer.ontrack=e=>{$("remoteVideo").srcObject=e.streams[0];status("Connected to colleague.");};
   peer.onicecandidate=e=>{if(e.candidate)emit("ice",JSON.stringify(e.candidate)).catch(err=>notice(err.message));};
   peer.onconnectionstatechange=()=>{
-    if(peer?.connectionState==="connected")status("In call.");
+    if(peer?.connectionState==="connected"){
+      status("In call.");
+      if(!connectionReported){connectionReported=true;emit("connected").catch(err=>notice(err.message));}
+    }
     if(peer?.connectionState==="failed")status("Connection failed. A TURN relay may be required.");
   };
   return peer;
@@ -121,7 +150,8 @@ async function start(video){
   callId=crypto.randomUUID();initiator=true;last=0;
   try {
     await enableMedia(video);
-    await emit("invite");
+    await emit("invite",video?"video":"audio");
+    refreshHistory().catch(()=>{});
     status("Ringing colleague. They can answer from their WorkHub page.");
     notice("");startPolling();
   }catch(e){reset("Unable to start call.");notice(e.message);}
@@ -136,6 +166,7 @@ async function accept(video){
     await enableMedia(video);
     // Start from the stored invite: only signals sent after it belong to this call flow.
     await emit("accept");
+    refreshHistory().catch(()=>{});
     status("Answering colleague…");startPolling();
     notice("");
   }catch(e){reset("Unable to answer call.");notice(e.message);await post("/api/call/direct/signals",{user_id:id,call_id:cid,kind:"decline",payload:""}).catch(()=>{});}
@@ -165,7 +196,7 @@ $("decline").onclick=async()=>{
   const id=Number($("incoming").dataset.user),cid=$("incoming").dataset.call;
   $("incoming").hidden=true;delete $("incoming").dataset.call;delete $("incoming").dataset.user;
   if(id&&cid)await post("/api/call/direct/signals",{user_id:id,call_id:cid,kind:"decline",payload:""}).catch(()=>{});
-  status("Call declined.");
+  status("Call declined.");refreshHistory().catch(()=>{});
 };
 window.addEventListener("beforeunload",()=>{
   for(const track of stream?.getTracks()||[])track.stop();
@@ -192,6 +223,7 @@ window.addEventListener("beforeunload",()=>{
         $("callerName").textContent=invite.name+" is calling you.";$("incoming").hidden=false;
       }
     }
+    await refreshHistory();
     await inviteCheck();
     inviteTimer=setInterval(()=>inviteCheck().catch(e=>notice(e.message)),2500);
   }catch(e){notice(e.message);if(!me)location.href="/login";}

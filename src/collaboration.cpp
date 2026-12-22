@@ -411,7 +411,8 @@ void registerCollaborationRoutes(crow::SimpleApp& app, Database& database) {
                 "(SELECT connected_at FROM direct_call_connections x WHERE x.call_id=invite.call_id),"
                 "(SELECT MAX(x.created_at) FROM direct_call_signals x WHERE x.call_id=invite.call_id AND x.kind IN ('leave','decline')),"
                 "(SELECT MAX(x.kind) FROM direct_call_signals x WHERE x.call_id=invite.call_id AND x.kind='decline'),"
-                "(SELECT MAX(x.kind) FROM direct_call_signals x WHERE x.call_id=invite.call_id AND x.kind='accept') "
+                "(SELECT MAX(x.kind) FROM direct_call_signals x WHERE x.call_id=invite.call_id AND x.kind='accept'),"
+                "invite.payload "
                 "FROM direct_call_signals invite "
                 "JOIN users p ON p.id=CASE WHEN invite.sender_id=?1 THEN invite.recipient_id ELSE invite.sender_id END "
                 "LEFT JOIN employees e ON e.user_id=p.id "
@@ -448,6 +449,7 @@ void registerCollaborationRoutes(crow::SimpleApp& app, Database& database) {
                 item["name"]=column(st.get(),5);
                 item["started_at"]=column(st.get(),3);
                 item["status"]=state;item["duration_seconds"]=seconds;
+                item["type"]=column(st.get(),10)=="video"?"video":"audio";
                 items.push_back(std::move(item));
             }
             if(rc!=SQLITE_DONE)throw std::runtime_error(sqlite3_errmsg(db.get()));

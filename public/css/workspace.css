@@ -27,3 +27,7 @@
 .shared-file{background:#fff;border:1px solid #e1e5e9;padding:18px;border-radius:13px}
 .shared-file strong{display:block;overflow-wrap:anywhere}
 .shared-file small{display:block;color:#6b7582;margin:4px 0}
+
+.history-section{margin:32px 0;border-top:1px solid #dce2e8;padding-top:20px}
+.history-entry{background:#fff;border:1px solid #dce3e9;padding:16px 18px;margin:10px 0;border-radius:12px;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.history-entry p{margin:4px 0;color:#637083;font-size:.91rem}

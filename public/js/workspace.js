@@ -284,6 +284,30 @@ if(page==="messages") {
   window.addEventListener("beforeunload",()=>{if(poll)clearInterval(poll);});
 }
 if(page==="calls"){
+  async function refreshHistory(){
+    const root=$("callHistory");if(!root)return;
+    try {
+      const history=await api("/api/call/history");
+      root.replaceChildren();
+      if(!history.length){output(root,"No calls yet.");return;}
+      for(const call of history){
+        const entry=document.createElement("article");entry.className="history-entry";
+        const info=document.createElement("div");
+        output(info,call.name,"strong");
+        const parsed=new Date(call.started_at.replace(" ","T")+"Z");
+        const when=Number.isNaN(parsed.getTime())?call.started_at:parsed.toLocaleString();
+        const seconds=call.duration_seconds;
+        const length=seconds?" · "+Math.floor(seconds/60)+"m "+(seconds%60)+"s":"";
+        output(info,(call.direction==="outgoing"?"Outgoing":"Incoming")+" · "+call.status+" · "+when+length);
+        const link=document.createElement("a");link.className="file-download";
+        link.href="/direct-call?user_id="+encodeURIComponent(call.user_id);
+        link.textContent="Call again";
+        entry.append(info,link);root.append(entry);
+      }
+    }catch(e){root.textContent="Unable to load call history: "+e.message;}
+  }
+  refreshHistory();
+  setInterval(()=>{if(!document.hidden)refreshHistory();},10000);
   let stream=null,roomId=0,lastSignal=0,poll=null;
   const peers=new Map(), remoteVideos=new Map();
   const status=text=>$("callStatus").textContent=text;
