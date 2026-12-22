@@ -26,6 +26,7 @@ add_executable(workhub
     main.cpp src/app.cpp src/collaboration.cpp
     src/collaboration/auth.cpp src/collaboration/messages.cpp
     src/collaboration/calls.cpp src/collaboration/files.cpp
+    src/collaboration/projects.cpp
     src/database/database.cpp src/models/User.cpp
     src/services/SessionService.cpp src/services/EmployeeAccountService.cpp
     src/services/EmailService.cpp)

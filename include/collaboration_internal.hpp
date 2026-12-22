@@ -195,6 +195,15 @@ CREATE TABLE IF NOT EXISTS direct_call_connections (
  call_id TEXT PRIMARY KEY,
  connected_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+CREATE TABLE IF NOT EXISTS company_projects (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ title TEXT NOT NULL,
+ description TEXT NOT NULL DEFAULT '',
+ owner_id INTEGER NOT NULL REFERENCES users(id),
+ attachment_id INTEGER REFERENCES attachments(id),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_company_projects_created ON company_projects(id DESC);
 )SQL";
     char* e=nullptr;int result=sqlite3_exec(db.get(),statements,nullptr,nullptr,&e);
     if(result!=SQLITE_OK) {std::string msg=e?e:"schema error";sqlite3_free(e);throw std::runtime_error(msg);}
