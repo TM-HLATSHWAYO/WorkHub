@@ -124,3 +124,10 @@ WorkHub now displays private voice/video call history and group-call participati
 Signed-in employees now see an unread count beside **Messages** on the dashboard, Messages, Calls, Files and direct-call pages. While WorkHub is open, the browser checks the authenticated inbox every four seconds and shows an in-app alert when another colleague sends a new direct message, with a link to open that conversation. Already-read conversations do not trigger an alert on initial page load, and a conversation currently open on the Messages page is not interrupted. Employees on a secure HTTPS origin may click **Enable notifications** to opt into system/browser notifications when WorkHub is in a background tab. Browser notification permission is never requested automatically.
 
 **Limitations:** This currently covers direct employee messages, not group chat alerts. Browser/OS notifications require HTTPS and permission, and depend on the website being open; these are not native push notifications and won't reliably alert a closed browser or sleeping phone. Notifications do not expose message text. Messages and unread indicators are private to the signed-in account. No external messaging service or push provider is used.
+
+
+## Source code organization
+
+The C++ collaboration backend is now separated into `src/collaboration/auth.cpp`, `messages.cpp`, `calls.cpp`, and `files.cpp`, registered by `src/collaboration.cpp`. Shared request/session/SQLite helpers are in `include/collaboration_internal.hpp`. The browser workspace uses `public/js/workspace.js` for shared utilities, plus `workspace-dashboard.js`, `workspace-messages.js`, `workspace-calls.js`, and `workspace-files.js` for individual screens.
+
+See [Project structure](docs/PROJECT_STRUCTURE.md) for file ownership and maintenance notes. Empty placeholder files have been removed. Existing endpoints and page URLs have been preserved. This refactor has passed a structural route check and JavaScript syntax checks, but must be compiled and tested in your Windows environment.
