@@ -27,7 +27,7 @@ All existing API routes retain their paths. The collaboration route modules are 
 | `public/*.html` | HTML pages for the landing, authentication and employee workspace. |
 | `public/css/style.css` | Public landing page styles. |
 | `public/css/workspace.css` | Shared workspace styles. |
-| `public/js/workspace.js` | Shared workspace page logic (inbox, files, messages, group calls). |
+| `public/js/workspace.js` | Shared login/authentication, API and file-preview helpers. |
 | `public/js/direct-call.js` | One-to-one WebRTC calling page. |
 | `public/js/incoming.js` | Incoming call alert UI. |
 | `public/js/message-notifications.js` | Incoming direct-message alerts and unread badges. |
@@ -64,3 +64,5 @@ If your existing `build-msys2` directory was configured with another generator, 
 Keep authentication, database access control and group membership checks when moving or modifying route handlers. Do not commit `.env`, `data/`, employee passwords, uploaded documents or private keys.
 
 **Verification status:** Changes were applied directly to GitHub; a Windows C++ compilation and local end-to-end tests are still required.
+
+The workspace's page-level JavaScript is split into `workspace-dashboard.js`, `workspace-messages.js`, `workspace-calls.js` and `workspace-files.js`. Shared helpers load first through `workspace.js`.
