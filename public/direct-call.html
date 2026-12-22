@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Employee video call | WorkHub</title><link rel="stylesheet" href="/css/workspace.css">
+<script defer src="/js/direct-call.js"></script></head>
+<body><header><nav><a class="brand" href="/dashboard">WorkHub</a>
+<div class="navlinks"><a href="/dashboard">Dashboard</a><a href="/messages">Messages</a><a href="/calls">Group calls</a><a href="/files">Files</a></div></nav></header>
+<main class="shell"><h1>Employee video call</h1>
+<p>Private one-to-one video or voice calling between registered employees.</p>
+<div id="notice" class="notice" role="alert" hidden></div>
+<div id="incoming" class="incoming-call" hidden><strong id="callerName"></strong>
+<div><button id="acceptVideo">Answer with video</button><button id="acceptAudio">Answer voice only</button><button id="decline">Decline</button></div></div>
+<div><label>Call a colleague<select id="colleague"><option value="">Choose employee</option></select></label></div>
+<div class="actions"><button id="callVideo">Start video call</button><button id="callAudio">Start voice call</button>
+<button id="hangup" disabled>End call</button></div>
+<p id="callStatus" role="status">Select a colleague to call.</p>
+<div class="videos"><video id="localVideo" autoplay playsinline muted></video>
+<video id="remoteVideo" autoplay playsinline></video></div>
+<p class="small">Experimental WebRTC calling. Both employees must have WorkHub open. Without a TURN relay, calls across different networks can fail. Browser camera/microphone permissions are required, and the local development server only binds to 127.0.0.1.</p>
+</main><footer>WorkHub · Team workspace</footer></body></html>
