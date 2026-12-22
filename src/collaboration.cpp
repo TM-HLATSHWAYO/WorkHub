@@ -190,6 +190,10 @@ CREATE TABLE IF NOT EXISTS direct_call_signals (
 );
 CREATE INDEX IF NOT EXISTS idx_direct_signal_lookup
  ON direct_call_signals(recipient_id,call_id,id);
+CREATE TABLE IF NOT EXISTS direct_call_connections (
+ call_id TEXT PRIMARY KEY,
+ connected_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
 )SQL";
     char* e=nullptr;int result=sqlite3_exec(db.get(),statements,nullptr,nullptr,&e);
     if(result!=SQLITE_OK) {std::string msg=e?e:"schema error";sqlite3_free(e);throw std::runtime_error(msg);}
@@ -404,7 +408,7 @@ void registerCollaborationRoutes(crow::SimpleApp& app, Database& database) {
             auto st=sql(db.get(),
                 "SELECT invite.call_id,invite.sender_id,invite.recipient_id,invite.created_at,"
                 "p.email,COALESCE(NULLIF(TRIM(e.first_name || ' ' || e.last_name),''),p.email),"
-                "(SELECT MIN(x.created_at) FROM direct_call_signals x WHERE x.call_id=invite.call_id AND x.kind='connected'),"
+                "(SELECT connected_at FROM direct_call_connections x WHERE x.call_id=invite.call_id),"
                 "(SELECT MAX(x.created_at) FROM direct_call_signals x WHERE x.call_id=invite.call_id AND x.kind IN ('leave','decline')),"
                 "(SELECT MAX(x.kind) FROM direct_call_signals x WHERE x.call_id=invite.call_id AND x.kind='decline'),"
                 "(SELECT MAX(x.kind) FROM direct_call_signals x WHERE x.call_id=invite.call_id AND x.kind='accept') "
@@ -522,6 +526,13 @@ void registerCollaborationRoutes(crow::SimpleApp& app, Database& database) {
                     "LIMIT 1");
                 bind(exists.get(),1,callId);bind(exists.get(),2,me.id);bind(exists.get(),3,partner);
                 if(sqlite3_step(exists.get())!=SQLITE_ROW)return error("Call invitation not found",404);
+            }
+            if(kind=="connected"){
+                auto connected=sql(db.get(),
+                    "INSERT OR IGNORE INTO direct_call_connections(call_id) VALUES(?1)");
+                bind(connected.get(),1,callId);finish(db.get(),connected.get());
+                crow::json::wvalue out;out["ok"]=true;
+                return json(std::move(out),201);
             }
             auto st=sql(db.get(),
                 "INSERT INTO direct_call_signals(call_id,sender_id,recipient_id,kind,payload) "
