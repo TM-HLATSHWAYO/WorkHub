@@ -141,6 +141,7 @@ if(page==="messages") {
   const thread=$("thread"), peoplePanel=$("people"), channelsPanel=$("channels");
   function setChoice(kind,id,name) {
     choice={kind,id,name};$("conversationTitle").textContent=name;
+    document.body.dataset.activeMessageUser=kind==="user"?String(id):"";
     const callButton=$("callColleague");
     if(callButton) {
       callButton.hidden=kind!=="user";

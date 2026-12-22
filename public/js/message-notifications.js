@@ -16,9 +16,10 @@
   document.body.appendChild(tray);
 
   const seen=new Map();
+  let signedInUserId=0;
   let initialized=false,checking=false,enabled=true;
   const params=new URLSearchParams(location.search);
-  const selectedId=document.body.dataset.page==="messages"?Number(params.get("user_id")||0):0;
+  const selectedId=()=>document.body.dataset.page==="messages"?Number(document.body.dataset.activeMessageUser||params.get("user_id")||0):0;
   const notificationsSupported=window.isSecureContext && "Notification" in window;
   if(notificationsSupported && Notification.permission==="default"){
     const button=document.createElement("button");
@@ -71,11 +72,11 @@
         const previous=seen.get(id);
         if(initialized && previous!==undefined && latest>previous &&
            Number(person.last_sender_id)!==0 &&
-           Number(person.last_sender_id)!==window.__workhubUserId) {
+           Number(person.last_sender_id)!==signedInUserId) {
           const name=String(person.name||person.email||"A colleague");
           const url="/messages?user_id="+encodeURIComponent(id);
           // Suppress duplicate alerts for a conversation already being read.
-          const reading=selectedId===id && !document.hidden;
+          const reading=selectedId()===id && !document.hidden;
           if(!reading) {
             showToast("New message from "+name,url);
             if(document.hidden && notificationsSupported && Notification.permission==="granted"){
@@ -100,7 +101,7 @@
     try{
       const response=await fetch("/api/me",{credentials:"same-origin",headers:{"X-WorkHub-Request":"1"}});
       if(!response.ok){enabled=false;return;}
-      const user=await response.json();window.__workhubUserId=Number(user.id);
+      const user=await response.json();signedInUserId=Number(user.id);
       await check();
       const interval=setInterval(check,4000);
       window.addEventListener("pagehide",()=>clearInterval(interval),{once:true});
