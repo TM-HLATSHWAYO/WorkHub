@@ -158,3 +158,24 @@ These changes were reviewed for API/route wiring and JavaScript syntax, but must
 WorkHub allows employees to upload, view supported formats, and download Word, Excel, PDF, text, CSV, Markdown, OpenDocument and other accepted files through **Messages**, **Files** and **Projects**. The **Edit / versions** action and document revision editing page have been removed.
 
 The original upload files, any previously saved document revisions, and related SQLite records are not deleted by this interface change. For a document with historical revisions, the existing file-download endpoint still serves the most recently saved revision. There is no in-app document editing or revision-saving endpoint in the current build.
+
+
+## Screen sharing, files and raised hands during calls
+
+Both **Calls** (`/calls`, group room) and **Call a colleague** (`/direct-call`, one-to-one) now include **Share screen**, **Raise hand** and **Share file** controls. These become available after joining or starting a call.
+
+- **Share screen:** Choose a window, tab or display from the browser permission prompt. WorkHub replaces your outgoing video track with the shared screen while keeping microphone audio, then restores your camera (if enabled) when sharing stops. You can stop using the WorkHub button or your browser's system sharing control. Screen capture requires a secure context (HTTPS except on localhost) and a browser that supports `getDisplayMedia`; Android Chrome and other mobile browsers may not offer screen capture.
+- **Raise hand:** Sends a small call event so other participants can see a hand-raised label. Press **Lower hand** to clear it. Group rooms display raised hands by employee ID; one-to-one calls display the colleague's hand state. Raise-hand state is temporary and is cleared when the call ends.
+- **Share file:** Choose a supported file up to **5 MB**. WorkHub uploads it through the existing authenticated attachment endpoint, shares it as a message in the relevant direct/group conversation, and signals other participants to show a download link. The document's content is **not sent in WebRTC signaling**. Signed-in group members or the direct recipient can also access the file later from Messages/Files.
+- Files and call status events are not call recordings. No live screen capture is stored on the server. The older STUN-only WebRTC connection may still require TURN for reliable calls across different networks.
+
+### Test checklist
+
+1. Build WorkHub and open two authenticated accounts in different browsers/devices. Use HTTPS on phones.
+2. Start a direct video call. Press **Raise hand** and check that the other person sees it; press it again to lower it.
+3. On a desktop browser, select **Share screen**, approve a window/tab, and confirm the remote video changes to the shared screen. Stop sharing and confirm camera video returns.
+4. Share a small PDF or image during the call. Confirm the recipient sees **Download** and that the file also appears in Messages.
+5. Repeat in a group call with three employees. Test joining with **microphone only** before starting screen sharing.
+6. Leave the call and confirm the sharing controls are disabled and the local screen capture stops.
+
+**Verification:** The UI and signaling code have been updated on GitHub, but the Windows C++ build and two-device live WebRTC tests are still required.
