@@ -4,6 +4,31 @@ WorkHub is an in-development employee and team workspace built with **C++17, Cro
 
 **Development status:** The landing page and health check are available. The login, employee, manager, meetings, calendar and messaging controllers are not implemented yet. The workspace preview is illustrative and is **not** a live dashboard. Do not deploy as a production employee-management system yet.
 
+## Alternative: MSYS2 UCRT64 (g++ and Ninja)
+
+If `g++ --version`, `cmake --version` and `ninja --version` already work with `C:\msys64\ucrt64\bin`, you can use the MSYS2 build instead of Visual Studio. **Do not mix MSYS2 libraries with the Visual Studio/vcpkg build directory.**
+
+Open the **MSYS2 UCRT64** terminal, install the following packages, and allow pacman to finish:
+
+```bash
+pacman -S --needed mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-pkgconf mingw-w64-ucrt-x86_64-asio mingw-w64-ucrt-x86_64-libpqxx mingw-w64-ucrt-x86_64-libsodium mingw-w64-ucrt-x86_64-curl mingw-w64-ucrt-x86_64-openssl
+```
+
+Then in **PowerShell**, run the following from your existing clone:
+
+```powershell
+cd "C:\Users\thula\OneDrive\Desktop\c++Wesite"
+git pull origin main
+powershell -ExecutionPolicy Bypass -File .\scripts\setup-msys2.ps1
+.\build-msys2\workhub.exe
+```
+
+The second script uses `C:\msys64\ucrt64` and a separate `build-msys2` folder to avoid conflicting with the Visual Studio build. If your cloned project has a different directory, replace the `cd` line with its path.
+
+The database still needs PostgreSQL and the credentials configured in `.env`. See the instructions below for creating the database. Do not use `g++ main.cpp -o website.exe`: it omits application services and libraries. The MSYS2 build has not been verified on every Windows environment.
+
+---
+
 ## Quick Windows installation (recommended)
 
 Use **Visual Studio 2022 Build Tools** with the **Desktop development with C++** workload. Make sure **MSVC v143 x64**, a **Windows 10/11 SDK**, and the **C++ CMake tools** are selected. The error `Unable to find a valid Visual Studio instance` means this prerequisite is incomplete; installing vcpkg packages again cannot solve it without MSVC.
