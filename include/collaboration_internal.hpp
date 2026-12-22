@@ -50,7 +50,7 @@ inline crow::response json(crow::json::wvalue value, int status=200) {
 }
 inline crow::response error(const std::string& message, int code=400) {
     crow::json::wvalue value; value["error"] = message;
-inline     return json(std::move(value), code);
+     return json(std::move(value), code);
 }
 inline std::string value(const crow::json::rvalue& body, const char* key) {
     if (!body.has(key) || body[key].t() != crow::json::type::String) return "";
@@ -201,11 +201,11 @@ CREATE TABLE IF NOT EXISTS direct_call_connections (
 }
 inline bool userExists(sqlite3* db, std::int64_t id) {
     auto st=sql(db,"SELECT 1 FROM users WHERE id=?1 AND status='active'");
-inline     bind(st.get(),1,id);return sqlite3_step(st.get())==SQLITE_ROW;
+     bind(st.get(),1,id);return sqlite3_step(st.get())==SQLITE_ROW;
 }
 inline bool member(sqlite3* db, std::int64_t channelId, std::int64_t userId) {
     auto st=sql(db,"SELECT 1 FROM channel_members WHERE channel_id=?1 AND user_id=?2");
-inline     bind(st.get(),1,channelId);bind(st.get(),2,userId);
+     bind(st.get(),1,channelId);bind(st.get(),2,userId);
     return sqlite3_step(st.get())==SQLITE_ROW;
 }
 inline crow::json::wvalue messageRow(sqlite3_stmt* st) {
