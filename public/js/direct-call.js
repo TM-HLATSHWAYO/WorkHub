@@ -13,7 +13,72 @@ const post=(path,body)=>api(path,{method:"POST",body:JSON.stringify(body)});
 const config={iceServers:[{urls:"stun:stun.l.google.com:19302"}]};
 let me=null, partner=0, callId="",stream=null,peer=null,last=0;
 let polling=false,invitesPolling=false,initiator=false,signalTimer=null,inviteTimer=null,seenInvites=new Set();
-let queuedIce=[],connectionReported=false;
+let queuedIce=[],connectionReported=false,eventAfter=0,eventPolling=false;
+let screenMedia=null,handUp=false,remoteHand=false;
+const callTools=window.WorkHubCallTools;
+const getVideoSender=pc=>pc?.getTransceivers().find(t=>t.receiver.track.kind==="video")?.sender;
+const displayHand=()=>{
+  const root=$("raisedHands");root.replaceChildren();
+  if(handUp){const element=document.createElement("span");element.className="call-hand";element.textContent="You raised your hand";root.appendChild(element);}
+  if(remoteHand){const element=document.createElement("span");element.className="call-hand";element.textContent="Your colleague raised a hand";root.appendChild(element);}
+};
+async function emitEvent(kind,payload=""){
+ if(!partner||!callId)return;
+ return post("/api/call/direct/events",{call_id:callId,user_id:partner,kind,payload});
+}
+async function fetchEvents(){
+ if(eventPolling||!partner||!callId)return;
+ eventPolling=true;
+ try{
+   const query=new URLSearchParams({user_id:String(partner),call_id:callId,after:String(eventAfter)});
+   const events=await api("/api/call/direct/events?"+query);
+   for(const item of events){
+     eventAfter=Math.max(eventAfter,item.id);
+     if(item.kind==="hand"){remoteHand=item.payload==="up";displayHand();}
+     else if(item.kind==="screen"){
+       $("sharingState").textContent=item.payload==="up"?"Your colleague is sharing their screen.":"Your colleague stopped screen sharing.";
+     }else if(item.kind==="file"){
+       callTools.showFile($("callSharedFiles"),JSON.parse(item.payload),"Colleague shared");
+     }
+   }
+ }finally{eventPolling=false;}
+}
+function collaboration(active){
+ $("shareScreen").disabled=!active;$("raiseHand").disabled=!active;$("callFile").disabled=!active;
+ if(!active){
+   handUp=false;remoteHand=false;displayHand();
+   $("raiseHand").textContent="Raise hand";$("raiseHand").setAttribute("aria-pressed","false");
+   $("shareScreen").textContent="Share screen";$("shareScreen").setAttribute("aria-pressed","false");
+   $("sharingState").textContent="Join a call to share your screen, raise your hand, or send a file.";
+   $("callSharedFiles").replaceChildren();
+ }
+}
+async function stopScreen(announce=true){
+ if(!screenMedia)return;
+ const prior=screenMedia;screenMedia=null;
+ prior.getTracks().forEach(track=>{track.onended=null;track.stop();});
+ await getVideoSender(peer)?.replaceTrack(stream?.getVideoTracks()[0]||null);
+ $("localVideo").srcObject=stream;
+ $("shareScreen").textContent="Share screen";$("shareScreen").setAttribute("aria-pressed","false");
+ $("sharingState").textContent="Screen sharing stopped.";
+ if(announce&&callId)await emitEvent("screen","down").catch(e=>notice(e.message));
+}
+async function toggleScreen(){
+ if(screenMedia){await stopScreen();return;}
+ if(!callId||!stream)return;
+ if(!navigator.mediaDevices?.getDisplayMedia)throw new Error("Screen sharing is not supported in this browser. Use desktop Chrome or Edge with HTTPS.");
+ const display=await navigator.mediaDevices.getDisplayMedia({video:true,audio:false});
+ const track=display.getVideoTracks()[0];
+ if(!track){display.getTracks().forEach(t=>t.stop());throw new Error("No screen was selected.");}
+ try{
+   await getVideoSender(peer)?.replaceTrack(track);
+   screenMedia=display;track.onended=()=>stopScreen().catch(e=>notice(e.message));
+   $("localVideo").srcObject=display;
+   $("shareScreen").textContent="Stop sharing";$("shareScreen").setAttribute("aria-pressed","true");
+   $("sharingState").textContent="Your screen is being shared.";
+   await emitEvent("screen","up");
+ }catch(e){await stopScreen(false).catch(()=>{});display.getTracks().forEach(t=>t.stop());throw e;}
+}
 async function refreshHistory(){
   const root=$("callHistory");if(!root)return;
   try {
@@ -43,12 +108,15 @@ function renderHistory(root,history){
 function showActive(active) {
   $("callVideo").disabled=active;$("callAudio").disabled=active;$("hangup").disabled=!active;
   $("colleague").disabled=active;
+  collaboration(active);
 }
 async function emit(kind,payload="") {
   if(!partner||!callId)return;
   return post("/api/call/direct/signals",{call_id:callId,user_id:partner,kind,payload});
 }
 function stopLocal() {
+  screenMedia?.getTracks().forEach(t=>{t.onended=null;t.stop();});
+  screenMedia=null;
   for(const t of stream?.getTracks()||[])t.stop();
   stream=null;$("localVideo").srcObject=null;
   if(peer){peer.onicecandidate=null;peer.ontrack=null;peer.close();peer=null;}
@@ -57,7 +125,7 @@ function stopLocal() {
 function reset(text) {
   if(signalTimer)clearInterval(signalTimer);
   signalTimer=null;polling=false;stopLocal();
-  partner=0;callId="";last=0;initiator=false;connectionReported=false;
+  partner=0;callId="";last=0;eventAfter=0;initiator=false;connectionReported=false;
   refreshHistory().catch(()=>{});
   showActive(false);status(text||"Call ended.");
 }
@@ -80,7 +148,14 @@ function makePeer(){
   if(peer)return peer;
   peer=new RTCPeerConnection(config);
   for(const track of stream.getTracks())peer.addTrack(track,stream);
-  peer.ontrack=e=>{$("remoteVideo").srcObject=e.streams[0];status("Connected to colleague.");};
+  if(!stream.getVideoTracks().length)peer.addTransceiver("video",{direction:"sendrecv"});
+  if(screenMedia)getVideoSender(peer)?.replaceTrack(screenMedia.getVideoTracks()[0]).catch(e=>notice(e.message));
+  const received=new MediaStream();
+  peer.ontrack=e=>{
+    if(!received.getTracks().includes(e.track))received.addTrack(e.track);
+    $("remoteVideo").srcObject=received;
+    status("Connected to colleague.");
+  };
   peer.onicecandidate=e=>{if(e.candidate)emit("ice",JSON.stringify(e.candidate)).catch(err=>notice(err.message));};
   peer.onconnectionstatechange=()=>{
     if(peer?.connectionState==="connected"){
@@ -141,14 +216,17 @@ async function fetchSignals(){
 }
 function startPolling(){
   if(signalTimer)clearInterval(signalTimer);
-  signalTimer=setInterval(()=>fetchSignals().catch(e=>notice(e.message)),1000);
+  signalTimer=setInterval(()=>{
+    fetchSignals().catch(e=>notice(e.message));
+    fetchEvents().catch(e=>notice(e.message));
+  },1000);
 }
 async function start(video){
   const id=Number($("colleague").value);
   if(!Number.isSafeInteger(id) || id<=0 || id===me.id){notice("Choose a colleague first.");return;}
   partner=id;
   // Unique call identifier keeps old invites and ICE candidates out of new calls.
-  callId=crypto.randomUUID();initiator=true;last=0;
+  callId=crypto.randomUUID();initiator=true;last=0;eventAfter=0;
   try {
     await enableMedia(video);
     await emit("invite",video?"video":"audio");
@@ -162,7 +240,7 @@ async function accept(video){
   const id=Number(incoming.user),cid=incoming.call;
   if(!id||!cid)return;
   $("incoming").hidden=true;
-  partner=id;callId=cid;initiator=false;last=0;
+  partner=id;callId=cid;initiator=false;last=0;eventAfter=0;
   try{
     await enableMedia(video);
     // Start from the stored invite: only signals sent after it belong to this call flow.
@@ -193,6 +271,27 @@ $("callAudio").onclick=()=>start(false);
 $("acceptVideo").onclick=()=>accept(true);
 $("acceptAudio").onclick=()=>accept(false);
 $("hangup").onclick=()=>hangup();
+$("shareScreen").onclick=()=>toggleScreen().catch(e=>notice(e.message));
+$("raiseHand").onclick=async()=>{
+ if(!callId)return;
+ const raised=!handUp;
+ try{
+   await emitEvent("hand",raised?"up":"down");
+   handUp=raised;$("raiseHand").textContent=raised?"Lower hand":"Raise hand";
+   $("raiseHand").setAttribute("aria-pressed",String(raised));displayHand();
+ }catch(e){notice(e.message);}
+};
+$("callFile").onchange=async event=>{
+ const input=event.target,file=input.files[0];if(!file||!callId||!partner)return;
+ input.disabled=true;$("sharingState").textContent="Sharing file…";
+ try{
+   const result=await callTools.shareFile(file,{user_id:partner});
+   callTools.showFile($("callSharedFiles"),result,"You shared");
+   await emitEvent("file",JSON.stringify(result));
+   $("sharingState").textContent="File sent to your colleague and saved in Messages.";
+ }catch(e){notice(e.message);$("sharingState").textContent="File sharing failed.";}
+ finally{input.value="";input.disabled=!callId;}
+};
 $("decline").onclick=async()=>{
   const id=Number($("incoming").dataset.user),cid=$("incoming").dataset.call;
   $("incoming").hidden=true;delete $("incoming").dataset.call;delete $("incoming").dataset.user;
@@ -208,6 +307,7 @@ window.addEventListener("beforeunload",()=>{
       body:JSON.stringify({call_id:callId,user_id:partner,kind:"leave",payload:""})
     }).catch(()=>{});
   }
+  screenMedia?.getTracks().forEach(track=>track.stop());
   for(const track of stream?.getTracks()||[])track.stop();
   if(peer)peer.close();
 });
