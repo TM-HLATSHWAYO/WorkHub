@@ -59,7 +59,10 @@ if(page==="messages") {
     contacts=await api("/api/inbox");
     const panel=$("people");
     panel.replaceChildren();
-    for(const p of contacts){
+    const search=$("contactSearch")?.value.trim().toLowerCase()||"";
+    const visible=contacts.filter(p=>(p.name+" "+p.email).toLowerCase().includes(search));
+    if(!visible.length)output(panel,search?"No employees match your search.":"No colleagues are available.");
+    for(const p of visible){
       const unread=p.unread>0?" · "+p.unread+" unread":"";
       const preview=p.last_message ? " — "+p.last_message.slice(0,45) : "";
       const item=button(panel,p.name+unread+preview,()=>setChoice("user",p.id,p.name));
@@ -70,6 +73,7 @@ if(page==="messages") {
       panel.appendChild(link);
     }
   }
+  $("contactSearch")?.addEventListener("input",()=>updateInbox().catch(err=>notice(err.message)));
   async function loadContacts(){
     const groups=await getGroups();
     await updateInbox();channelsPanel.replaceChildren();

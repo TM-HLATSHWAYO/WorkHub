@@ -2,10 +2,9 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Employee video call | WorkHub</title><link rel="stylesheet" href="/css/workspace.css">
 <script defer src="/js/direct-call.js"></script><script defer src="/js/message-notifications.js"></script></head>
-<body><header><nav><a class="brand" href="/dashboard">WorkHub</a>
-<div class="navlinks"><a href="/dashboard">Dashboard</a><a href="/messages">Messages</a><a href="/calls">Group calls</a><a href="/files">Files</a></div></nav></header>
-<main class="shell"><h1>Employee video call</h1>
-<p>Private one-to-one video or voice calling between registered employees.</p>
+<body><header><nav aria-label="Main navigation"><a class="brand" href="/dashboard">WorkHub</a>
+<div class="navlinks" aria-label="Workspace navigation"><a href="/dashboard">Dashboard</a><a href="/messages">Messages</a><a href="/calls" aria-current="page">Group calls</a><a href="/files">Files</a></div></nav></header>
+<main class="shell"><div class="page-header"><div><p class="eyebrow">One-to-one conversations</p><h1>Call a colleague</h1><p>Video or voice calls with employees in your workspace.</p></div><a class="file-download" href="/calls">Group calls</a></div><section class="panel">
 <div id="notice" class="notice" role="alert" hidden></div>
 <div id="incoming" class="incoming-call" hidden><strong id="callerName"></strong>
 <div><button id="acceptVideo">Answer with video</button><button id="acceptAudio">Answer voice only</button><button id="decline">Decline</button></div></div>
@@ -15,5 +14,5 @@
 <p id="callStatus" role="status">Select a colleague to call.</p>
 <div class="videos"><video id="localVideo" autoplay playsinline muted></video>
 <video id="remoteVideo" autoplay playsinline></video></div>
-<section class="history-section"><h2>Call history</h2><p>Your recent one-to-one and group calls.</p><div id="callHistory" aria-live="polite">Loading call history…</div></section><p class="small">Experimental WebRTC calling. Both employees must have WorkHub open. Without a TURN relay, calls across different networks can fail. Browser camera/microphone permissions are required, and the local development server only binds to 127.0.0.1.</p>
+</section><section class="history-section"><h2>Call history</h2><p>Your recent one-to-one and group calls.</p><div id="callHistory" aria-live="polite">Loading call history…</div></section><p class="small">Experimental WebRTC calling. Both employees must have WorkHub open. Without a TURN relay, calls across different networks can fail. Browser camera/microphone permissions are required, and an HTTPS address is required on phones.</p>
 </main><footer>WorkHub · Team workspace</footer></body></html>
