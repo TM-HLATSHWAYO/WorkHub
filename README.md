@@ -77,3 +77,23 @@ ctest --test-dir build-msys2 --output-on-failure
 ```
 
 Open `http://127.0.0.1:18080/register` and create two test users in different browser profiles to exercise messaging. This repository build has not been run on your Windows machine by ChatGPT.
+
+
+## Employee messaging and individual video calls
+
+The authenticated workspace now includes:
+
+- **Dashboard inbox**: last direct message from each colleague and unread counts.
+- **Messages** (`/messages`): click a colleague to see the conversation history, open attached files, type and send a reply, or click **Reply** beneath an incoming message. New direct messages are polled while the page is open. Reading a direct conversation updates its unread marker.
+- **One-to-one calls** (`/direct-call`): select a colleague and start a video or voice call. The colleague sees an incoming invitation on the dashboard, messages, or calls page, and may answer with video, answer with audio only, or decline. Both users can end the call. Calls use WebRTC with SQLite-backed signaling and a public STUN server.
+- **Group calls** remain available at `/calls`. Group membership is managed through messages.
+
+### Test with two employees (same computer)
+
+1. Stop the running `workhub.exe` before rebuilding (otherwise Windows may report `Permission denied` while linking).
+2. Run `git pull origin main`, `cmake --build build-msys2 --parallel 1`, and `ctest --test-dir build-msys2 --output-on-failure`.
+3. Start `.\build-msys2\workhub.exe`, open `http://127.0.0.1:18080/register`, and register two different employee accounts using two separate browser profiles.
+4. From one profile go to `/messages`, choose the second employee, send a message, and check that it appears in the recipient's inbox. Open it in the second profile, click **Reply**, and send a response.
+5. Click **Start video call** in that conversation. On the recipient's WorkHub dashboard or messages page, choose **Answer call**. Grant microphone/camera permissions on the call screen. End the call using **End call**.
+
+**Limitations:** This is a development implementation, not production-ready video conferencing. The WorkHub server currently listens only on `127.0.0.1`; different computers cannot access it until WorkHub is deployed with secure HTTPS, proper authentication policies, and a publicly reachable signaling server. A TURN relay is needed for reliable calls across different networks, and a selective forwarding unit (SFU) is recommended for large group calls. Call invitations currently require the recipient to keep WorkHub open. No push notifications are implemented. Test and secure the application before using real employee information.
