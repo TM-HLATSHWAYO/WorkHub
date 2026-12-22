@@ -30,6 +30,11 @@ target_include_directories(workhub PRIVATE include)
 target_link_libraries(workhub PRIVATE
     Crow::Crow SQLite::SQLite3 ${WORKHUB_SODIUM_TARGET}
     CURL::libcurl OpenSSL::SSL OpenSSL::Crypto Threads::Threads)
+# Crow/Asio on Windows needs Winsock2 and the Microsoft socket extensions.
+# These are Windows system libraries, not extra packages to install.
+if(WIN32)
+    target_link_libraries(workhub PRIVATE ws2_32 mswsock)
+endif()
 if(MSVC)
     target_compile_options(workhub PRIVATE /W4)
 else()
