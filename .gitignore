@@ -23,3 +23,6 @@ Thumbs.db
 
 # vcpkg manifest-mode installed packages
 vcpkg_installed/
+
+# Separate MSYS2/Ninja build artifacts
+build-msys2/
