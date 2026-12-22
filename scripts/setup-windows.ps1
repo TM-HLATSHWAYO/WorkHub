@@ -69,4 +69,4 @@ Write-Host ''
 Write-Host 'Build completed. To start the app (from the repository root), run:'
 Write-Host ".\build\$Configuration\workhub.exe"
 Write-Host 'The local site is http://127.0.0.1:18080/'
-Write-Host 'Set up PostgreSQL and copy .env.example to .env before launching.'
+Write-Host 'WorkHub creates ./data/workhub.db automatically on startup; PostgreSQL is not required.'

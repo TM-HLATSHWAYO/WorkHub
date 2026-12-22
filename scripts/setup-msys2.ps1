@@ -12,13 +12,13 @@ foreach ($tool in @('g++', 'cmake', 'ninja', 'pkg-config')) {
         throw "Missing $tool. Install its MSYS2 UCRT64 package using pacman."
     }
 }
-$required = @('asio', 'libpqxx', 'libsodium', 'curl', 'openssl')
+$required = @('asio', 'sqlite3', 'libsodium', 'curl', 'openssl')
 # Determine missing packages from the UCRT64 pacman package registry, not from PATH alone.
 $pacman = 'C:\msys64\usr\bin\pacman.exe'
 if (-not (Test-Path $pacman)) { throw 'MSYS2 pacman is missing.' }
 $packages = @(
     'mingw-w64-ucrt-x86_64-asio',
-    'mingw-w64-ucrt-x86_64-libpqxx',
+    'mingw-w64-ucrt-x86_64-sqlite3',
     'mingw-w64-ucrt-x86_64-libsodium',
     'mingw-w64-ucrt-x86_64-curl',
     'mingw-w64-ucrt-x86_64-openssl',
