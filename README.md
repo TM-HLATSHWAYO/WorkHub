@@ -4,6 +4,35 @@ WorkHub is an in-development employee and team workspace built with **C++17, Cro
 
 **Development status:** The landing page and health check are available. The login, employee, manager, meetings, calendar and messaging controllers are not implemented yet. The workspace preview is illustrative and is **not** a live dashboard. Do not deploy as a production employee-management system yet.
 
+## Quick Windows installation (recommended)
+
+Use **Visual Studio 2022 Build Tools** with the **Desktop development with C++** workload. Make sure **MSVC v143 x64**, a **Windows 10/11 SDK**, and the **C++ CMake tools** are selected. The error `Unable to find a valid Visual Studio instance` means this prerequisite is incomplete; installing vcpkg packages again cannot solve it without MSVC.
+
+Other required installations: [Git for Windows](https://git-scm.com/download/win), [CMake](https://cmake.org/download/), and [PostgreSQL for Windows](https://www.postgresql.org/download/windows/). Close and reopen PowerShell after installation.
+
+```powershell
+# Run in PowerShell once the software above is installed:
+git clone https://github.com/TM-HLATSHWAYO/WorkHub.git
+cd WorkHub
+Copy-Item .env.example .env
+notepad .env
+```
+
+Create a PostgreSQL role/database and load `sql/setup.sql` as described in the database setup section below. Then build using the included setup script:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\setup-windows.ps1
+.\build\Release\workhub.exe
+```
+
+The script checks Git, CMake, and Visual Studio 2022 C++ tools; bootstraps vcpkg in `C:\vcpkg` if needed; installs all C++ dependencies from `vcpkg.json` through CMake manifest mode; builds the application; and runs the available tests. If you already have vcpkg somewhere else, set `VCPKG_ROOT` to that directory.
+
+**Dependencies declared in `vcpkg.json`:** Asio (Crow network operations), libpqxx (PostgreSQL C++ driver), libsodium (password and session security), curl (SMTP), OpenSSL (TLS). The repository already contains Crow source code in `Crow/`. PostgreSQL Server is a separate installation; the manifest only installs client libraries. No Node.js or Python packages are needed for the current C++ application.
+
+**Important:** Run the EXE from the WorkHub root directory so `.env` and `public/` are found. The server currently provides the public landing page and a database health check; it is not a finished employee-management app.
+
+---
+
 ## Windows setup (PowerShell)
 
 Install [Visual Studio 2022 Build Tools](https://visualstudio.microsoft.com/downloads/) with **Desktop development with C++** (MSVC x64, Windows SDK, CMake tools), [Git](https://git-scm.com/download/win), [PostgreSQL](https://www.postgresql.org/download/windows/) and [CMake](https://cmake.org/download/). The Visual Studio *Community* edition is also suitable.
