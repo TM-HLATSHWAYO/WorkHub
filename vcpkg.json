@@ -1,0 +1,12 @@
+{
+  "name": "workhub",
+  "version": "0.1.0",
+  "description": "C++ employee workspace using Crow and PostgreSQL",
+  "dependencies": [
+    "asio",
+    "curl",
+    "libpqxx",
+    "libsodium",
+    "openssl"
+  ]
+}
