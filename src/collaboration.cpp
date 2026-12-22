@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdint>
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -78,11 +79,28 @@ crow::json::rvalue bodyOf(const crow::request& req) {
     if (!parsed || parsed.t()!=crow::json::type::Object) throw std::runtime_error("Expected JSON object");
     return parsed;
 }
-bool sameOrigin(const crow::request& req) {
-    const std::string origin=req.get_header_value("Origin");
-    if (!origin.empty() && origin!="http://127.0.0.1:18080" && origin!="http://localhost:18080")
+bool localHost(const std::string& hostname) {
+    if(hostname=="localhost" || hostname=="127.0.0.1" || hostname=="[::1]")return true;
+    // Restrict HTTP access to RFC1918 LAN ranges. Public deployments require HTTPS.
+    unsigned int a=0,b=0,c=0,d=0;
+    char trailing=0;
+    if(std::sscanf(hostname.c_str(),"%u.%u.%u.%u%c",&a,&b,&c,&d,&trailing)!=4)
         return false;
-    return req.get_header_value("X-WorkHub-Request")=="1";
+    if(a>255||b>255||c>255||d>255)return false;
+    return (a==10)||(a==172&&b>=16&&b<=31)||(a==192&&b==168);
+}
+bool sameOrigin(const crow::request& req) {
+    if(req.get_header_value("X-WorkHub-Request")!="1") return false;
+    const std::string host=req.get_header_value("Host");
+    if(host.empty() || host.find_first_of("/\\@ \r\n\t")!=std::string::npos)return false;
+    // Parse exact host:port so a different website cannot impersonate WorkHub.
+    const auto colon=host.rfind(':');
+    if(colon==std::string::npos || host.substr(colon+1)!="18080")return false;
+    const auto name=host.substr(0,colon);
+    if(!localHost(name))return false;
+    const auto origin=req.get_header_value("Origin");
+    if(origin.empty())return false; // All browser POST requests from the UI include Origin.
+    return origin=="http://"+host;
 }
 std::string cookie(const crow::request& req) {
     const std::string h=req.get_header_value("Cookie");
