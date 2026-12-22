@@ -131,3 +131,10 @@ Signed-in employees now see an unread count beside **Messages** on the dashboard
 The C++ collaboration backend is now separated into `src/collaboration/auth.cpp`, `messages.cpp`, `calls.cpp`, and `files.cpp`, registered by `src/collaboration.cpp`. Shared request/session/SQLite helpers are in `include/collaboration_internal.hpp`. The browser workspace uses `public/js/workspace.js` for shared utilities, plus `workspace-dashboard.js`, `workspace-messages.js`, `workspace-calls.js`, and `workspace-files.js` for individual screens.
 
 See [Project structure](docs/PROJECT_STRUCTURE.md) for file ownership and maintenance notes. Empty placeholder files have been removed. Existing endpoints and page URLs have been preserved. This refactor has passed a structural route check and JavaScript syntax checks, but must be compiled and tested in your Windows environment.
+
+
+## Updated workspace interface
+
+WorkHub uses a unified light-grey responsive workspace design. The Dashboard shows quick links, recent messages and colleagues. The Messages page includes a contact search field, selected-conversation styling, a clearer message composer and a preview/download viewer. Calls and Files use consistent cards, labels and actions. Active navigation is indicated on each page, and the layout adapts to phone-width screens. No dark mode or decorative navigation icons are introduced.
+
+To run the latest UI, stop `workhub.exe`, then `git pull origin main`, `cmake --build build-msys2 --parallel 1`, and `.\build-msys2\workhub.exe` from the project folder. Hard-refresh Chrome after upgrading to load the new CSS. The HTML IDs and API endpoints used by existing features are preserved. JavaScript syntax and key element presence were inspected, but the layout and full functions still need real-device testing.
