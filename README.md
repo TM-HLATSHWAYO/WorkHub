@@ -103,7 +103,7 @@ The authenticated workspace now includes:
 
 In **Messages**, each supported attachment now has a **Listen**, **Watch**, or **View** action along with a separate **Download** option. On the **Files** page, employees see up to 250 of their own or shared attachments and may use the same actions. The in-app preview supports voice notes (`audio/webm`, `audio/ogg`, `audio/mp4`), video (`video/mp4`, `video/webm`), PDF, PNG/JPEG/WebP images, and plain-text documents. Previews are modal; close them to stop playback. Download forces an attachment response, while preview uses an inline, authenticated response. Files remain in `data/uploads/` and metadata in SQLite, not in Git.
 
-Authorization is checked for every list, preview, and download request: only the uploader or an authorized conversation recipient/group member may open an attachment. The server does not expose an arbitrary filesystem path. Maximum upload size remains **5 MB**; large video uploads, Word document rendering, malware scanning, quotas and streaming/range support are not implemented. Word/Excel files are not previewable or uploadable in this version. Browser availability and supported codecs vary.
+Authorization is checked for every list, preview, and download request: only the uploader or an authorized conversation recipient/group member may open an attachment. The server does not expose an arbitrary filesystem path. Maximum upload size remains **5 MB**; large video uploads, Word document rendering, malware scanning, quotas and streaming/range support are not implemented. Word and Excel files can be uploaded, downloaded and revised, but require a separate compatible editor for actual document editing. Browser availability and supported codecs vary.
 
 ### Test attachments
 
@@ -142,7 +142,7 @@ To run the latest UI, stop `workhub.exe`, then `git pull origin main`, `cmake --
 
 ## Company projects and uploads
 
-WorkHub now has a **Projects** page at `/projects`, linked from the employee navigation and dashboard. Active signed-in employees can upload a company project title, description and optional attachment (PDF, text, image, supported audio/video; up to 5 MB), and see a list of uploaded projects showing uploader and upload date/time. Supported attached files can be viewed or listened to in WorkHub or downloaded.
+WorkHub now has a **Projects** page at `/projects`, linked from the employee navigation and dashboard. Active signed-in employees can upload a company project title, description and optional attachment (Word, Excel, PDF, text, image and supported audio/video; up to 5 MB), and see a list of uploaded projects showing uploader and upload date/time. Supported attached files can be viewed or listened to in WorkHub or downloaded.
 
 The records are stored in the local SQLite `company_projects` table and project attachments use the existing `attachments` storage. New projects are visible to **all signed-in active employees**; this is company-wide sharing, **not** restricted by project or department. Do not upload sensitive projects requiring private access until project membership/permissions are implemented. The existing Files page also lists company project documents.
 
