@@ -89,6 +89,18 @@ function attachmentControls(id,name,mime){
     preview.onclick=()=>openPreview(id,name,mime);
     bar.appendChild(preview);
   }
+  const revisable=new Set(["text/plain","text/csv","text/markdown","application/pdf",
+    "application/msword","application/vnd.ms-excel","application/vnd.ms-powerpoint",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "application/vnd.oasis.opendocument.text","application/vnd.oasis.opendocument.spreadsheet",
+    "application/rtf","text/rtf"]);
+  if(revisable.has(mime)){
+    const edit=document.createElement("a");edit.className="file-download";
+    edit.href="/documents?file_id="+encodeURIComponent(id);
+    edit.textContent="Edit / versions";bar.appendChild(edit);
+  }
   bar.appendChild(downloadLink(id,name));
   return bar;
 }

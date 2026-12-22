@@ -111,13 +111,22 @@ if(page==="messages") {
     }
   }
   const attach=$("attachment");
+  function fileMime(file){
+  const mimeByExtension={txt:"text/plain",md:"text/markdown",csv:"text/csv",pdf:"application/pdf",
+    doc:"application/msword",docx:"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    xls:"application/vnd.ms-excel",xlsx:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ppt:"application/vnd.ms-powerpoint",pptx:"application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    odt:"application/vnd.oasis.opendocument.text",ods:"application/vnd.oasis.opendocument.spreadsheet",
+    rtf:"application/rtf"};
+  return mimeByExtension[(file.name.split(".").pop()||"").toLowerCase()]||file.type||"application/octet-stream";
+}
   async function upload(blob,name) {
     if(blob.size>5*1024*1024)throw new Error("Files must be 5 MB or less");
     const b64=await new Promise((resolve,reject)=>{
       const reader=new FileReader();reader.onerror=()=>reject(new Error("Unable to read file"));
       reader.onload=()=>resolve(String(reader.result).split(",")[1]);reader.readAsDataURL(blob);
     });
-    return await send("/api/files",{name,mime:blob.type||"application/octet-stream",data:b64});
+    return await send("/api/files",{name,mime:blob instanceof File?fileMime(blob):blob.type||"application/octet-stream",data:b64});
   }
   $("recordVoice").addEventListener("click",async()=>{
     try{

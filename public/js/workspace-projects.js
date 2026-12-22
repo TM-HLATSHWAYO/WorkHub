@@ -3,6 +3,15 @@
 const $=id=>document.getElementById(id);
 const {api,send,attachmentControls,requireLogin,notice}=window.WorkHub;
 const form=$("projectForm"),button=$("uploadProject"),status=$("projectStatus"),list=$("companyProjects");
+function fileMime(file){
+  const mimeByExtension={txt:"text/plain",md:"text/markdown",csv:"text/csv",pdf:"application/pdf",
+    doc:"application/msword",docx:"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    xls:"application/vnd.ms-excel",xlsx:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ppt:"application/vnd.ms-powerpoint",pptx:"application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    odt:"application/vnd.oasis.opendocument.text",ods:"application/vnd.oasis.opendocument.spreadsheet",
+    rtf:"application/rtf"};
+  return mimeByExtension[(file.name.split(".").pop()||"").toLowerCase()]||file.type||"application/octet-stream";
+}
 async function uploadAttachment(file){
   if(file.size===0 || file.size>5*1024*1024)throw new Error("Attachment must be between 1 byte and 5 MB.");
   const data=await new Promise((resolve,reject)=>{
@@ -11,7 +20,7 @@ async function uploadAttachment(file){
     reader.onload=()=>resolve(String(reader.result).split(",")[1]);
     reader.readAsDataURL(file);
   });
-  return send("/api/files",{name:file.name,mime:file.type||"application/octet-stream",data});
+  return send("/api/files",{name:file.name,mime:fileMime(file),data});
 }
 function showProject(project){
   const article=document.createElement("article");article.className="shared-file project-item";

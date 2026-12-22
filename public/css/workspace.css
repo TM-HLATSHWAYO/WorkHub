@@ -170,3 +170,9 @@ footer{padding:24px;text-align:center;color:#8a96a3;border-top:1px solid var(--e
 .project-item h3{margin:0 0 8px;font-size:1.12rem}
 .project-item p{overflow-wrap:anywhere}
 #projectStatus{font-size:.88rem;color:var(--muted)}
+
+.document-version{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 0;border-bottom:1px solid var(--edge)}
+.document-version:last-child{border-bottom:0}
+.document-version p{margin:4px 0 0}
+#textEdit,#fileEdit{margin-top:24px;padding-top:20px;border-top:1px solid var(--edge)}
+#textContent{min-height:400px;font-family:ui-monospace,Consolas,monospace;font-size:.92rem;line-height:1.65}

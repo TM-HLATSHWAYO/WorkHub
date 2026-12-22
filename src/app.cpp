@@ -61,6 +61,8 @@ void registerRoutes(crow::SimpleApp& app, Database& database) {
     CROW_ROUTE(app, "/projects")([] { return servePublicFile("projects.html"); });
     CROW_ROUTE(app, "/js/workspace-projects.js")([] { return servePublicFile("js/workspace-projects.js"); });
     CROW_ROUTE(app, "/files")([] { return servePublicFile("files.html"); });
+    CROW_ROUTE(app, "/documents")([] { return servePublicFile("documents.html"); });
+    CROW_ROUTE(app, "/js/document-editor.js")([] { return servePublicFile("js/document-editor.js"); });
     CROW_ROUTE(app, "/js/workspace-dashboard.js")([] { return servePublicFile("js/workspace-dashboard.js"); });
     CROW_ROUTE(app, "/js/workspace-messages.js")([] { return servePublicFile("js/workspace-messages.js"); });
     CROW_ROUTE(app, "/js/workspace-calls.js")([] { return servePublicFile("js/workspace-calls.js"); });
