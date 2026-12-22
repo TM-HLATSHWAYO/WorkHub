@@ -23,7 +23,10 @@ set(CROW_INSTALL OFF CACHE BOOL "" FORCE)
 add_subdirectory(Crow)
 
 add_executable(workhub
-    main.cpp src/app.cpp src/collaboration.cpp src/database/database.cpp src/models/User.cpp
+    main.cpp src/app.cpp src/collaboration.cpp
+    src/collaboration/auth.cpp src/collaboration/messages.cpp
+    src/collaboration/calls.cpp src/collaboration/files.cpp
+    src/database/database.cpp src/models/User.cpp
     src/services/SessionService.cpp src/services/EmployeeAccountService.cpp
     src/services/EmailService.cpp)
 target_include_directories(workhub PRIVATE include)
