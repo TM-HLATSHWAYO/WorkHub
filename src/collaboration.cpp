@@ -184,7 +184,7 @@ CREATE TABLE IF NOT EXISTS direct_call_signals (
  call_id TEXT NOT NULL,
  sender_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
  recipient_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
- kind TEXT NOT NULL CHECK(kind IN ('invite','accept','offer','answer','ice','leave','decline')),
+ kind TEXT NOT NULL CHECK(kind IN ('invite','accept','offer','answer','ice','leave','decline','connected')),
  payload TEXT NOT NULL DEFAULT '',
  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
@@ -396,6 +396,63 @@ void registerCollaborationRoutes(crow::SimpleApp& app, Database& database) {
             crow::json::wvalue out;out["ok"]=true;return json(std::move(out));
         }catch(const std::exception& e){std::cerr<<"Read marker failed: "<<e.what()<<'\n';return error("Could not mark messages read",500);}
     });
+    // Call history is derived from private signaling metadata; no call audio/video is stored.
+    CROW_ROUTE(app,"/api/call/history")([&database](const crow::request& req) {
+        const auto me=actor(req);if(!me.id)return error("Sign in required",401);
+        try {
+            auto db=database.connect();
+            auto st=sql(db.get(),
+                "SELECT invite.call_id,invite.sender_id,invite.recipient_id,invite.created_at,"
+                "p.email,COALESCE(NULLIF(TRIM(e.first_name || ' ' || e.last_name),''),p.email),"
+                "(SELECT MIN(x.created_at) FROM direct_call_signals x WHERE x.call_id=invite.call_id AND x.kind='connected'),"
+                "(SELECT MAX(x.created_at) FROM direct_call_signals x WHERE x.call_id=invite.call_id AND x.kind IN ('leave','decline')),"
+                "(SELECT MAX(x.kind) FROM direct_call_signals x WHERE x.call_id=invite.call_id AND x.kind='decline'),"
+                "(SELECT MAX(x.kind) FROM direct_call_signals x WHERE x.call_id=invite.call_id AND x.kind='accept') "
+                "FROM direct_call_signals invite "
+                "JOIN users p ON p.id=CASE WHEN invite.sender_id=?1 THEN invite.recipient_id ELSE invite.sender_id END "
+                "LEFT JOIN employees e ON e.user_id=p.id "
+                "WHERE invite.kind='invite' AND (invite.sender_id=?1 OR invite.recipient_id=?1) "
+                "ORDER BY invite.id DESC LIMIT 100");
+            bind(st.get(),1,me.id);
+            crow::json::wvalue::list items;
+            int rc=SQLITE_OK;
+            while((rc=sqlite3_step(st.get()))==SQLITE_ROW){
+                const auto started=column(st.get(),6),ended=column(st.get(),7);
+                const bool accepted=!column(st.get(),9).empty();
+                const bool declined=!column(st.get(),8).empty();
+                std::string state="ringing";
+                if(!started.empty())state=ended.empty()?"connected":"completed";
+                else if(declined)state="declined";
+                else if(!ended.empty())state="cancelled";
+                else if(!accepted && sqlite3_column_type(st.get(),3)!=SQLITE_NULL) {
+                    // No response in 2 minutes is a missed call.
+                    // Compare directly in the same database to avoid local clock differences.
+                    auto age=sql(db.get(),"SELECT created_at<=datetime('now','-2 minutes') FROM direct_call_signals WHERE call_id=?1 AND kind='invite' LIMIT 1");
+                    bind(age.get(),1,column(st.get(),0));
+                    if(sqlite3_step(age.get())==SQLITE_ROW && number(age.get(),0))state="missed";
+                } else if(accepted)state="connecting";
+                std::int64_t seconds=0;
+                if(!started.empty()){
+                    auto duration=sql(db.get(),"SELECT MAX(0,strftime('%s',COALESCE(?2,CURRENT_TIMESTAMP))-strftime('%s',?1))");
+                    bind(duration.get(),1,started);bind(duration.get(),2,ended);
+                    if(sqlite3_step(duration.get())==SQLITE_ROW)seconds=number(duration.get(),0);
+                }
+                crow::json::wvalue item;
+                item["call_id"]=column(st.get(),0);
+                item["direction"]=number(st.get(),1)==me.id?"outgoing":"incoming";
+                item["user_id"]=number(st.get(),1)==me.id?number(st.get(),2):number(st.get(),1);
+                item["name"]=column(st.get(),5);
+                item["started_at"]=column(st.get(),3);
+                item["status"]=state;item["duration_seconds"]=seconds;
+                items.push_back(std::move(item));
+            }
+            if(rc!=SQLITE_DONE)throw std::runtime_error(sqlite3_errmsg(db.get()));
+            return json(crow::json::wvalue(std::move(items)));
+        }catch(const std::exception& e){
+            std::cerr<<"Call history failed: "<<e.what()<<'\n';
+            return error("Unable to load call history",500);
+        }
+    });
     // One-to-one call invitations. Recipient must actively accept camera/microphone access.
     CROW_ROUTE(app,"/api/call/direct/invites")([&database](const crow::request& req) {
         const auto me=actor(req);if(!me.id)return error("Sign in required",401);
@@ -454,7 +511,7 @@ void registerCollaborationRoutes(crow::SimpleApp& app, Database& database) {
             const auto callId=value(body,"call_id"),kind=value(body,"kind"),payload=value(body,"payload");
             if(partner<=0 || partner==me.id || callId.size()<16 || callId.size()>100 ||
                 (kind!="invite" && kind!="accept" && kind!="offer" && kind!="answer" &&
-                 kind!="ice" && kind!="leave" && kind!="decline") || payload.size()>32000)
+                 kind!="ice" && kind!="leave" && kind!="decline" && kind!="connected") || payload.size()>32000)
                 return error("Invalid call signal",400);
             auto db=database.connect();
             if(!userExists(db.get(),partner))return error("Colleague is not available",404);
