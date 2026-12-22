@@ -9,3 +9,21 @@
 .inbox-item span{color:#617181;overflow-wrap:anywhere}
 .incoming-call{background:white;padding:16px;border:2px solid #a5b5c6;border-radius:14px;margin:16px 0;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .incoming-call button{margin-left:10px}
+
+/* Protected attachment viewer: grey/white WorkHub style */
+.file-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px}
+.file-actions button,.file-download{font:inherit;font-weight:650;padding:8px 13px;border:1px solid #cbd4de;border-radius:8px;background:#fff;color:#304053;cursor:pointer;text-decoration:none}
+.file-actions button:hover,.file-download:hover{background:#e8edf3}
+.file-preview[hidden]{display:none}
+.file-preview{position:fixed;inset:0;z-index:50;padding:24px;background:rgba(17,27,39,.68);display:flex;align-items:center;justify-content:center}
+.file-preview-panel{background:white;border-radius:16px;max-width:960px;width:100%;max-height:94vh;overflow:auto;padding:20px}
+.file-preview-header{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;border-bottom:1px solid #dfe4e9;padding-bottom:14px}
+.file-preview-content{padding:18px 0;min-height:90px}
+.file-preview-content audio{width:100%}
+.file-preview-content video,.file-image{display:block;max-width:100%;max-height:68vh;margin:auto;background:#171f2c;border-radius:8px}
+.file-pdf{display:block;width:100%;height:68vh;border:1px solid #dfe4e9;border-radius:8px}
+.file-text{font:14px/1.6 ui-monospace,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;background:#f4f6f8;padding:16px;border-radius:8px}
+.shared-file-list{display:grid;gap:12px}
+.shared-file{background:#fff;border:1px solid #e1e5e9;padding:18px;border-radius:13px}
+.shared-file strong{display:block;overflow-wrap:anywhere}
+.shared-file small{display:block;color:#6b7582;margin:4px 0}
