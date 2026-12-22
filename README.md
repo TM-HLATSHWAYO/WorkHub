@@ -1,8 +1,21 @@
 # WorkHub
 
-WorkHub is an in-development employee and team workspace built with **C++17, Crow and PostgreSQL**. It has a responsive landing page and early backend services for employee account creation, password hashing, sessions and SMTP email.
+WorkHub is an in-development employee and team workspace built with **C++20, Crow and PostgreSQL**. It has a responsive landing page and early backend services for employee account creation, password hashing, sessions and SMTP email.
 
 **Development status:** The landing page and health check are available. The login, employee, manager, meetings, calendar and messaging controllers are not implemented yet. The workspace preview is illustrative and is **not** a live dashboard. Do not deploy as a production employee-management system yet.
+
+### Fix for libpqxx C++17 compilation errors
+
+On recent MSYS2 UCRT64 installations, libpqxx requires **C++20**. WorkHub now enables C++20 in CMake and uses the modern parameterised query API in its employee account service. If a previous compilation generated errors such as `concept does not name a type`, `std::span is not available`, `std::format is not a member of std`, or `sl has not been declared`, update to the latest commit and rebuild:
+
+```powershell
+cd "C:\Users\thula\OneDrive\Desktop\c++Wesite"
+git pull origin main
+Remove-Item -Recurse -Force .\build-msys2 -ErrorAction SilentlyContinue
+powershell -ExecutionPolicy Bypass -File .\scripts\setup-msys2.ps1
+```
+
+The errors shown in the previous log were caused by compiling C++20 library headers in C++17 mode. If a **new** error occurs after this fix, capture the first compiler error and its context. These changes have not been tested on your machine.
 
 ## Alternative: MSYS2 UCRT64 (g++ and Ninja)
 
