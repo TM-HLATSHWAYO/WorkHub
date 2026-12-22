@@ -96,6 +96,41 @@
     }catch{/* A temporary offline state should not interrupt messages or calls. */}
     finally{checking=false;}
   }
+  // Company-wide project notices. Only authenticated staff may retrieve project metadata.
+  let projectBaseline=null,projectsChecking=false;
+  async function checkProjects(){
+    if(projectsChecking||!enabled)return;
+    projectsChecking=true;
+    try {
+      const response=await fetch("/api/projects",{
+        credentials:"same-origin",
+        cache:"no-store",
+        headers:{"X-WorkHub-Request":"1"}
+      });
+      if(!response.ok)return;
+      const projects=await response.json();
+      if(!Array.isArray(projects))return;
+      const latest=projects.reduce((highest,p)=>Math.max(highest,Number(p.id)||0),0);
+      if(projectBaseline!==null && latest>projectBaseline){
+        const newItems=projects.filter(p=>Number(p.id)>projectBaseline);
+        if(newItems.length){
+          const newest=newItems[0];
+          showToast("Company project uploaded: "+String(newest.title||"New project"),"/projects");
+          if(document.hidden && notificationsSupported && Notification.permission==="granted"){
+            try {
+              const n=new Notification("WorkHub · New company project",{
+                body:"A new project was uploaded. Open WorkHub to view it.",
+                tag:"workhub-company-project"
+              });
+              n.onclick=()=>{window.focus();location.href="/projects";n.close();};
+            }catch{/* Browser or OS may suppress alerts */}
+          }
+        }
+      }
+      projectBaseline=latest;
+    }catch{/* Temporary connection errors should not block other workspace features */}
+    finally{projectsChecking=false;}
+  }
   // Read the authenticated user ID without exposing session tokens.
   async function init(){
     try{
@@ -103,9 +138,13 @@
       if(!response.ok){enabled=false;return;}
       const user=await response.json();signedInUserId=Number(user.id);
       await check();
+      await checkProjects();
       const interval=setInterval(check,4000);
-      window.addEventListener("pagehide",()=>clearInterval(interval),{once:true});
-      document.addEventListener("visibilitychange",()=>{if(!document.hidden)check();});
+      const projectInterval=setInterval(checkProjects,7000);
+      window.addEventListener("pagehide",()=>{clearInterval(interval);clearInterval(projectInterval);},{once:true});
+      document.addEventListener("visibilitychange",()=>{
+        if(!document.hidden){check();checkProjects();}
+      });
     }catch{enabled=false;}
   }
   init();
