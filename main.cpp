@@ -3,12 +3,14 @@
 
 #include <exception>
 #include <iostream>
+#include <filesystem>
 
 void registerRoutes(crow::SimpleApp& app, Database& database);
 
 int main() {
     try {
         Database database;
+        std::cout << "SQLite database: " << std::filesystem::absolute(database.path()).string() << '\n';
         crow::SimpleApp app;
         registerRoutes(app, database);
 
