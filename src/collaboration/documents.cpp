@@ -85,6 +85,7 @@ void registerDocumentRoutes(crow::SimpleApp& app, Database& database) {
         if(documentId<=0)return error("Invalid document",400);
         std::string path;
         bool transaction=false;
+        Database::Connection db;
         try {
             auto body=bodyOf(req);
             const std::string encoded=value(body,"data");
@@ -93,7 +94,7 @@ void registerDocumentRoutes(crow::SimpleApp& app, Database& database) {
             if(encoded.empty() || encoded.size()>7*1024*1024)return error("File exceeds 5 MB limit",413);
             const auto bytes=base64(encoded);
             if(bytes.empty() || bytes.size()>5*1024*1024)return error("File must be between 1 byte and 5 MB",413);
-            auto db=database.connect();
+            db=database.connect();
             if(!canEditDocument(db.get(),documentId,me.id))
                 return error("Only the owner or company project collaborators can edit this document",403);
             auto info=sql(db.get(),"SELECT mime,filename FROM attachments WHERE id=?1");
@@ -142,7 +143,7 @@ void registerDocumentRoutes(crow::SimpleApp& app, Database& database) {
             return json(std::move(result),201);
         }catch(const std::exception& e){
             // Roll back partially written revision records and remove the unsaved blob.
-            if(transaction){try {auto db=database.connect();sqlite3_exec(db.get(),"ROLLBACK",nullptr,nullptr,nullptr);}catch(...){}}
+            if(transaction && db)sqlite3_exec(db.get(),"ROLLBACK",nullptr,nullptr,nullptr);
             if(!path.empty())std::filesystem::remove(path);
             std::cerr<<"Document save error: "<<e.what()<<'\n';
             return error("Unable to save document revision",500);
