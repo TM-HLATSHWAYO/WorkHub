@@ -36,7 +36,10 @@ crow::response servePublicFile(const std::string& name) {
 }
 }
 
+void registerCollaborationRoutes(crow::SimpleApp& app, Database& database);
+
 void registerRoutes(crow::SimpleApp& app, Database& database) {
+    registerCollaborationRoutes(app, database);
     CROW_ROUTE(app, "/")([] {
         return servePublicFile("index.html");
     });
@@ -46,6 +49,14 @@ void registerRoutes(crow::SimpleApp& app, Database& database) {
     CROW_ROUTE(app, "/js/script.js")([] {
         return servePublicFile("js/script.js");
     });
+    CROW_ROUTE(app, "/login")([] { return servePublicFile("login.html"); });
+    CROW_ROUTE(app, "/register")([] { return servePublicFile("register.html"); });
+    CROW_ROUTE(app, "/dashboard")([] { return servePublicFile("dashboard.html"); });
+    CROW_ROUTE(app, "/messages")([] { return servePublicFile("messages.html"); });
+    CROW_ROUTE(app, "/calls")([] { return servePublicFile("calls.html"); });
+    CROW_ROUTE(app, "/files")([] { return servePublicFile("files.html"); });
+    CROW_ROUTE(app, "/js/workspace.js")([] { return servePublicFile("js/workspace.js"); });
+    CROW_ROUTE(app, "/css/workspace.css")([] { return servePublicFile("css/workspace.css"); });
     CROW_ROUTE(app, "/health")([&database] {
         std::string diagnostic;
         const bool connected = database.testConnection(diagnostic);

@@ -1,0 +1,411 @@
+#include "database.hpp"
+#include "auth.hpp"
+#include "session.hpp"
+#include "crow.h"
+#include <sqlite3.h>
+#include <algorithm>
+#include <cctype>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace {
+using Statement = std::unique_ptr<sqlite3_stmt, decltype(&sqlite3_finalize)>;
+Statement sql(sqlite3* db, const char* query) {
+    sqlite3_stmt* stmt = nullptr;
+    if (sqlite3_prepare_v2(db, query, -1, &stmt, nullptr) != SQLITE_OK)
+        throw std::runtime_error(sqlite3_errmsg(db));
+    return Statement(stmt, sqlite3_finalize);
+}
+void bind(sqlite3_stmt* s, int n, const std::string& v) {
+    if (sqlite3_bind_text(s, n, v.c_str(), -1, SQLITE_TRANSIENT) != SQLITE_OK)
+        throw std::runtime_error("Could not bind text");
+}
+void bind(sqlite3_stmt* s, int n, std::int64_t v) {
+    if (sqlite3_bind_int64(s, n, v) != SQLITE_OK)
+        throw std::runtime_error("Could not bind number");
+}
+void finish(sqlite3* db, sqlite3_stmt* s) {
+    if (sqlite3_step(s) != SQLITE_DONE) throw std::runtime_error(sqlite3_errmsg(db));
+}
+std::string column(sqlite3_stmt* s, int i) {
+    auto p = sqlite3_column_text(s, i);
+    return p ? reinterpret_cast<const char*>(p) : "";
+}
+std::int64_t number(sqlite3_stmt* s, int i) { return sqlite3_column_int64(s, i); }
+crow::response json(crow::json::wvalue value, int status=200) {
+    crow::response resp(status, value.dump());
+    resp.set_header("Content-Type", "application/json; charset=utf-8");
+    resp.set_header("Cache-Control", "no-store");
+    resp.set_header("X-Content-Type-Options", "nosniff");
+    return resp;
+}
+crow::response error(const std::string& message, int code=400) {
+    crow::json::wvalue value; value["error"] = message;
+    return json(std::move(value), code);
+}
+std::string value(const crow::json::rvalue& body, const char* key) {
+    if (!body.has(key) || body[key].t() != crow::json::type::String) return "";
+    return std::string(body[key].s());
+}
+std::int64_t integer(const crow::json::rvalue& body, const char* key) {
+    if (!body.has(key) || body[key].t() != crow::json::type::Number) return 0;
+    return body[key].i();
+}
+std::string clean(std::string input) {
+    const auto first = input.find_first_not_of(" \t\r\n");
+    if (first == std::string::npos) return "";
+    const auto last = input.find_last_not_of(" \t\r\n");
+    return input.substr(first,last-first+1);
+}
+std::string email(std::string s) {
+    s=clean(s);
+    std::transform(s.begin(),s.end(),s.begin(),[](unsigned char c){return char(std::tolower(c));});
+    return s;
+}
+bool emailOK(const std::string& s) {
+    const auto at=s.find('@'), dot=s.find('.',at==std::string::npos?0:at+1);
+    return at>0 && at!=std::string::npos && dot!=std::string::npos && dot>at+1 && dot+1<s.size() && s.size()<=254;
+}
+crow::json::rvalue bodyOf(const crow::request& req) {
+    if (req.body.size()>8*1024*1024) throw std::runtime_error("Request too large");
+    auto parsed=crow::json::load(req.body);
+    if (!parsed || parsed.t()!=crow::json::type::Object) throw std::runtime_error("Expected JSON object");
+    return parsed;
+}
+bool sameOrigin(const crow::request& req) {
+    const std::string origin=req.get_header_value("Origin");
+    if (!origin.empty() && origin!="http://127.0.0.1:18080" && origin!="http://localhost:18080")
+        return false;
+    return req.get_header_value("X-WorkHub-Request")=="1";
+}
+std::string cookie(const crow::request& req) {
+    const std::string h=req.get_header_value("Cookie");
+    const std::string key="workhub_session=";
+    auto start=h.find(key);
+    if (start==std::string::npos || (start>0 && h[start-1]!=' ' && h[start-1]!=';')) return "";
+    start+=key.size();
+    auto end=h.find(';',start);
+    return h.substr(start,end==std::string::npos?std::string::npos:end-start);
+}
+struct Actor { std::int64_t id=0; std::string email, role; };
+Actor actor(const crow::request& req) {
+    const auto token=cookie(req);
+    if (token.empty()) return {};
+    SessionManager sessions; UserSession s; std::string failure;
+    if (!sessions.validateSession(token,s,failure)) return {};
+    return {s.userId,s.email,s.role};
+}
+std::string cookieHeader(const std::string& token, int maxAge) {
+    return "workhub_session="+token+"; Path=/; HttpOnly; SameSite=Strict; Max-Age="+std::to_string(maxAge);
+}
+void setup(Database& database) {
+    auto db=database.connect();
+    const char* statements=R"SQL(
+CREATE TABLE IF NOT EXISTS channels (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ name TEXT NOT NULL, owner_id INTEGER NOT NULL REFERENCES users(id),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS channel_members (
+ channel_id INTEGER NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
+ user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ PRIMARY KEY(channel_id,user_id)
+);
+CREATE TABLE IF NOT EXISTS attachments (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ owner_id INTEGER NOT NULL REFERENCES users(id),
+ filename TEXT NOT NULL, mime TEXT NOT NULL, disk_path TEXT NOT NULL,
+ byte_size INTEGER NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS conversations (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ sender_id INTEGER NOT NULL REFERENCES users(id),
+ recipient_id INTEGER REFERENCES users(id),
+ channel_id INTEGER REFERENCES channels(id),
+ body TEXT NOT NULL DEFAULT '',
+ attachment_id INTEGER REFERENCES attachments(id),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ CHECK ((recipient_id IS NOT NULL) <> (channel_id IS NOT NULL))
+);
+CREATE INDEX IF NOT EXISTS idx_conversation_dm ON conversations(sender_id,recipient_id,id);
+CREATE INDEX IF NOT EXISTS idx_conversation_channel ON conversations(channel_id,id);
+CREATE TABLE IF NOT EXISTS call_signals (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ channel_id INTEGER NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
+ sender_id INTEGER NOT NULL REFERENCES users(id),
+ recipient_id INTEGER REFERENCES users(id),
+ kind TEXT NOT NULL,
+ payload TEXT NOT NULL DEFAULT '',
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_call_signals ON call_signals(channel_id,id);
+)SQL";
+    char* e=nullptr;int result=sqlite3_exec(db.get(),statements,nullptr,nullptr,&e);
+    if(result!=SQLITE_OK) {std::string msg=e?e:"schema error";sqlite3_free(e);throw std::runtime_error(msg);}
+}
+bool userExists(sqlite3* db, std::int64_t id) {
+    auto st=sql(db,"SELECT 1 FROM users WHERE id=?1 AND status='active'");
+    bind(st.get(),1,id);return sqlite3_step(st.get())==SQLITE_ROW;
+}
+bool member(sqlite3* db, std::int64_t channelId, std::int64_t userId) {
+    auto st=sql(db,"SELECT 1 FROM channel_members WHERE channel_id=?1 AND user_id=?2");
+    bind(st.get(),1,channelId);bind(st.get(),2,userId);
+    return sqlite3_step(st.get())==SQLITE_ROW;
+}
+crow::json::wvalue messageRow(sqlite3_stmt* st) {
+    crow::json::wvalue item;
+    item["id"]=number(st,0);
+    item["sender_id"]=number(st,1);
+    item["body"]=column(st,2);
+    item["created_at"]=column(st,3);
+    item["file_id"]=number(st,4);
+    item["filename"]=column(st,5);
+    item["mime"]=column(st,6);
+    return item;
+}
+std::vector<unsigned char> base64(const std::string& input) {
+    static const std::string alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    if(input.empty() || input.size()%4!=0) throw std::runtime_error("Invalid base64");
+    std::vector<unsigned char> out;out.reserve(input.size()*3/4);
+    int bits=0,buffer=0;bool padding=false;
+    for(char c:input) {
+        if(c=='=') {padding=true;continue;}
+        if(padding) throw std::runtime_error("Invalid base64 padding");
+        auto i=alphabet.find(c);
+        if(i==std::string::npos) throw std::runtime_error("Invalid base64 character");
+        buffer=(buffer<<6)|static_cast<int>(i);bits+=6;
+        if(bits>=8){bits-=8;out.push_back(static_cast<unsigned char>((buffer>>bits)&255));}
+    }
+    return out;
+}
+}
+
+void registerCollaborationRoutes(crow::SimpleApp& app, Database& database) {
+    setup(database);
+    CROW_ROUTE(app,"/api/auth/register").methods(crow::HTTPMethod::POST)([&database](const crow::request& req) {
+        if(!sameOrigin(req)) return error("Invalid request origin",403);
+        try {
+            auto data=bodyOf(req);
+            const auto fullName=clean(value(data,"name"));
+            const auto mail=email(value(data,"email"));
+            const auto password=value(data,"password");
+            if(fullName.size()<2 || fullName.size()>120 || !emailOK(mail) || password.size()<12 || password.size()>128)
+                return error("Enter your name, valid email and a password of 12–128 characters");
+            std::string hash,reason;
+            if(!Auth::hashPassword(password,hash,reason)) return error(reason);
+            auto db=database.connect();
+            {auto st=sql(db.get(),"INSERT INTO users(email,password_hash,role,status) VALUES(?1,?2,'employee','active')");
+             bind(st.get(),1,mail);bind(st.get(),2,hash);
+             if(sqlite3_step(st.get())!=SQLITE_DONE) return error("Account already exists or could not be created",409);}
+            const auto id=sqlite3_last_insert_rowid(db.get());
+            {auto st=sql(db.get(),"INSERT INTO employees(user_id,first_name,last_name,employment_status) VALUES(?1,?2,'','active')");
+             bind(st.get(),1,id);bind(st.get(),2,fullName);finish(db.get(),st.get());}
+            SessionManager sessions;const auto token=sessions.generateToken();std::string reason2;
+            if(!sessions.createSession(id,token,reason2)) return error("Account created; please sign in",500);
+            crow::json::wvalue result;result["id"]=id;result["name"]=fullName;
+            auto resp=json(std::move(result),201);resp.set_header("Set-Cookie",cookieHeader(token,604800));return resp;
+        }catch(const std::exception& e){return error(e.what(),400);}
+    });
+    CROW_ROUTE(app,"/api/auth/login").methods(crow::HTTPMethod::POST)([&database](const crow::request& req) {
+        if(!sameOrigin(req)) return error("Invalid request origin",403);
+        try {
+            auto data=bodyOf(req);const auto mail=email(value(data,"email"));
+            const auto password=value(data,"password");
+            auto db=database.connect();
+            auto st=sql(db.get(),"SELECT id,password_hash,status FROM users WHERE email=?1");
+            bind(st.get(),1,mail);
+            if(sqlite3_step(st.get())!=SQLITE_ROW) return error("Invalid email or password",401);
+            const auto id=number(st.get(),0);const auto hash=column(st.get(),1);const auto status=column(st.get(),2);
+            if(status!="active" || !Auth::verifyPassword(password,hash)) return error("Invalid email or password",401);
+            SessionManager sessions;const auto token=sessions.generateToken();std::string reason;
+            if(!sessions.createSession(id,token,reason)) return error("Unable to start session",500);
+            crow::json::wvalue result;result["id"]=id;
+            auto resp=json(std::move(result));resp.set_header("Set-Cookie",cookieHeader(token,604800));return resp;
+        }catch(const std::exception& e){return error(e.what(),400);}
+    });
+    CROW_ROUTE(app,"/api/auth/logout").methods(crow::HTTPMethod::POST)([](const crow::request& req) {
+        if(!sameOrigin(req)) return error("Invalid request origin",403);
+        const auto token=cookie(req);std::string reason;
+        if(!token.empty()){SessionManager manager;manager.destroySession(token,reason);}
+        crow::json::wvalue result;result["ok"]=true;
+        auto resp=json(std::move(result));resp.set_header("Set-Cookie",cookieHeader("",0));return resp;
+    });
+    CROW_ROUTE(app,"/api/me")([](const crow::request& req) {
+        const auto me=actor(req);if(!me.id) return error("Sign in required",401);
+        crow::json::wvalue result;result["id"]=me.id;result["email"]=me.email;result["role"]=me.role;return json(std::move(result));
+    });
+    CROW_ROUTE(app,"/api/people")([&database](const crow::request& req) {
+        if(!actor(req).id) return error("Sign in required",401);
+        try{
+            auto db=database.connect();
+            auto st=sql(db.get(),"SELECT u.id,u.email,e.first_name,u.role FROM users u LEFT JOIN employees e ON e.user_id=u.id WHERE u.status='active' ORDER BY e.first_name,u.email LIMIT 500");
+            crow::json::wvalue::list list;
+            while(sqlite3_step(st.get())==SQLITE_ROW) {
+                crow::json::wvalue person;person["id"]=number(st.get(),0);person["email"]=column(st.get(),1);
+                person["name"]=column(st.get(),2);person["role"]=column(st.get(),3);
+                list.push_back(std::move(person));
+            }
+            return json(crow::json::wvalue(std::move(list)));
+        }catch(const std::exception& e){return error(e.what(),500);}
+    });
+    CROW_ROUTE(app,"/api/channels").methods(crow::HTTPMethod::GET)([&database](const crow::request& req) {
+        const auto me=actor(req);if(!me.id)return error("Sign in required",401);
+        try{
+            auto db=database.connect();
+            auto st=sql(db.get(),"SELECT c.id,c.name FROM channels c JOIN channel_members m ON m.channel_id=c.id WHERE m.user_id=?1 ORDER BY c.id DESC");
+            bind(st.get(),1,me.id);
+            crow::json::wvalue::list list;
+            while(sqlite3_step(st.get())==SQLITE_ROW){crow::json::wvalue c;c["id"]=number(st.get(),0);c["name"]=column(st.get(),1);list.push_back(std::move(c));}
+            return json(crow::json::wvalue(std::move(list)));
+        }catch(const std::exception& e){return error(e.what(),500);}
+    });
+    CROW_ROUTE(app,"/api/channels").methods(crow::HTTPMethod::POST)([&database](const crow::request& req) {
+        if(!sameOrigin(req)) return error("Invalid request origin",403);
+        const auto me=actor(req);if(!me.id)return error("Sign in required",401);
+        try{
+            auto data=bodyOf(req);const auto name=clean(value(data,"name"));
+            if(name.empty()||name.size()>100)return error("Group name must be 1–100 characters");
+            auto db=database.connect(); auto st=sql(db.get(),"INSERT INTO channels(name,owner_id) VALUES(?1,?2)");
+            bind(st.get(),1,name);bind(st.get(),2,me.id);finish(db.get(),st.get());
+            const auto id=sqlite3_last_insert_rowid(db.get());
+            auto m=sql(db.get(),"INSERT INTO channel_members(channel_id,user_id) VALUES(?1,?2)");
+            bind(m.get(),1,id);bind(m.get(),2,me.id);finish(db.get(),m.get());
+            crow::json::wvalue resp;resp["id"]=id;resp["name"]=name;return json(std::move(resp),201);
+        }catch(const std::exception& e){return error(e.what(),400);}
+    });
+    CROW_ROUTE(app,"/api/channels/join").methods(crow::HTTPMethod::POST)([&database](const crow::request& req) {
+        if(!sameOrigin(req))return error("Invalid request origin",403);
+        const auto me=actor(req);if(!me.id)return error("Sign in required",401);
+        try{
+            auto data=bodyOf(req);const auto channel=integer(data,"channel_id"),user=integer(data,"user_id");
+            auto db=database.connect();
+            auto own=sql(db.get(),"SELECT 1 FROM channels WHERE id=?1 AND owner_id=?2");bind(own.get(),1,channel);bind(own.get(),2,me.id);
+            if(sqlite3_step(own.get())!=SQLITE_ROW)return error("Only the group owner can add members",403);
+            if(!userExists(db.get(),user))return error("Employee not found",404);
+            auto st=sql(db.get(),"INSERT OR IGNORE INTO channel_members(channel_id,user_id) VALUES(?1,?2)");
+            bind(st.get(),1,channel);bind(st.get(),2,user);finish(db.get(),st.get());
+            crow::json::wvalue out;out["ok"]=true;return json(std::move(out));
+        }catch(const std::exception& e){return error(e.what());}
+    });
+    CROW_ROUTE(app,"/api/messages").methods(crow::HTTPMethod::GET)([&database](const crow::request& req) {
+        const auto me=actor(req);if(!me.id)return error("Sign in required",401);
+        try{
+            auto db=database.connect();const auto other=std::stoll(req.url_params.get("user_id")?req.url_params.get("user_id"):"0");
+            const auto channel=std::stoll(req.url_params.get("channel_id")?req.url_params.get("channel_id"):"0");
+            if(channel>0 && !member(db.get(),channel,me.id))return error("Not a member",403);
+            if(channel<=0 && (other<=0 || !userExists(db.get(),other)))return error("Choose an employee",400);
+            const char* query=channel>0?
+                "SELECT m.id,m.sender_id,m.body,m.created_at,coalesce(a.id,0),coalesce(a.filename,''),coalesce(a.mime,'') FROM conversations m LEFT JOIN attachments a ON a.id=m.attachment_id WHERE m.channel_id=?1 ORDER BY m.id DESC LIMIT 100":
+                "SELECT m.id,m.sender_id,m.body,m.created_at,coalesce(a.id,0),coalesce(a.filename,''),coalesce(a.mime,'') FROM conversations m LEFT JOIN attachments a ON a.id=m.attachment_id WHERE (m.sender_id=?1 AND m.recipient_id=?2) OR (m.sender_id=?2 AND m.recipient_id=?1) ORDER BY m.id DESC LIMIT 100";
+            auto st=sql(db.get(),query);
+            bind(st.get(),1,channel>0?channel:me.id);if(channel<=0)bind(st.get(),2,other);
+            std::vector<crow::json::wvalue> reversed;
+            while(sqlite3_step(st.get())==SQLITE_ROW)reversed.push_back(messageRow(st.get()));
+            crow::json::wvalue::list result;
+            for(auto it=reversed.rbegin();it!=reversed.rend();++it) result.push_back(std::move(*it));
+            return json(crow::json::wvalue(std::move(result)));
+        }catch(const std::exception&){return error("Invalid conversation request");}
+    });
+    CROW_ROUTE(app,"/api/messages").methods(crow::HTTPMethod::POST)([&database](const crow::request& req) {
+        if(!sameOrigin(req))return error("Invalid request origin",403);
+        const auto me=actor(req);if(!me.id)return error("Sign in required",401);
+        try{
+            const auto data=bodyOf(req);
+            const auto other=integer(data,"user_id"),channel=integer(data,"channel_id"),file=integer(data,"file_id");
+            const auto content=clean(value(data,"text"));
+            if(content.size()>5000 || (content.empty() && file<=0))return error("Message must contain text or a file (up to 5000 characters)");
+            if((other>0)==(channel>0))return error("Choose exactly one person or group");
+            auto db=database.connect();
+            if(channel>0 && !member(db.get(),channel,me.id))return error("Not a group member",403);
+            if(other>0 && !userExists(db.get(),other))return error("Employee not found",404);
+            if(file>0) {
+                auto check=sql(db.get(),"SELECT 1 FROM attachments WHERE id=?1 AND owner_id=?2");
+                bind(check.get(),1,file);bind(check.get(),2,me.id);
+                if(sqlite3_step(check.get())!=SQLITE_ROW)return error("File not available",403);
+            }
+            auto st=sql(db.get(),"INSERT INTO conversations(sender_id,recipient_id,channel_id,body,attachment_id) VALUES(?1,?2,?3,?4,?5)");
+            bind(st.get(),1,me.id);if(other>0)bind(st.get(),2,other);
+            if(channel>0)bind(st.get(),3,channel);
+            bind(st.get(),4,content);if(file>0)bind(st.get(),5,file);
+            finish(db.get(),st.get());
+            crow::json::wvalue out;out["id"]=sqlite3_last_insert_rowid(db.get());return json(std::move(out),201);
+        }catch(const std::exception& e){return error(e.what());}
+    });
+    CROW_ROUTE(app,"/api/files").methods(crow::HTTPMethod::POST)([&database](const crow::request& req) {
+        if(!sameOrigin(req))return error("Invalid request origin",403);
+        const auto me=actor(req);if(!me.id)return error("Sign in required",401);
+        try{
+            auto data=bodyOf(req);const auto filename=clean(value(data,"name")),mime=value(data,"mime"),encoded=value(data,"data");
+            if(filename.empty() || filename.size()>150 || filename.find('/')!=std::string::npos || filename.find('\\')!=std::string::npos)
+                return error("Invalid filename");
+            const std::vector<std::string> types={"application/pdf","image/png","image/jpeg","image/webp","audio/webm","audio/ogg","audio/mp4","video/mp4","video/webm","text/plain"};
+            if(std::find(types.begin(),types.end(),mime)==types.end())return error("Unsupported file type");
+            if(encoded.size()>7*1024*1024)return error("File is too large (maximum 5 MB)");
+            const auto bytes=base64(encoded);if(bytes.empty()||bytes.size()>5*1024*1024)return error("File must be 1 byte–5 MB");
+            SessionManager session;const auto key=session.generateToken();
+            std::filesystem::create_directories("data/uploads");
+            const auto path=std::string("data/uploads/")+key+".bin";
+            {std::ofstream out(path,std::ios::binary);out.write(reinterpret_cast<const char*>(bytes.data()),static_cast<std::streamsize>(bytes.size()));
+             if(!out)throw std::runtime_error("Unable to save file");}
+            try {
+                auto db=database.connect();auto st=sql(db.get(),"INSERT INTO attachments(owner_id,filename,mime,disk_path,byte_size) VALUES(?1,?2,?3,?4,?5)");
+                bind(st.get(),1,me.id);bind(st.get(),2,filename);bind(st.get(),3,mime);bind(st.get(),4,path);bind(st.get(),5,static_cast<std::int64_t>(bytes.size()));
+                finish(db.get(),st.get());crow::json::wvalue result;result["id"]=sqlite3_last_insert_rowid(db.get());result["name"]=filename;return json(std::move(result),201);
+            } catch(...) {std::filesystem::remove(path);throw;}
+        }catch(const std::exception& e){return error(e.what());}
+    });
+    CROW_ROUTE(app,"/api/files/<int>").methods(crow::HTTPMethod::GET)([&database](const crow::request& req,int fileId) {
+        const auto me=actor(req);if(!me.id)return error("Sign in required",401);
+        try{
+            auto db=database.connect();
+            auto st=sql(db.get(),
+               "SELECT a.disk_path,a.mime FROM attachments a WHERE a.id=?1 AND "
+               "(a.owner_id=?2 OR EXISTS (SELECT 1 FROM conversations m "
+               "WHERE m.attachment_id=a.id AND (m.recipient_id=?2 OR "
+               "(m.channel_id IS NOT NULL AND EXISTS (SELECT 1 FROM channel_members cm "
+               "WHERE cm.channel_id=m.channel_id AND cm.user_id=?2)))))");
+            bind(st.get(),1,static_cast<std::int64_t>(fileId));bind(st.get(),2,me.id);
+            if(sqlite3_step(st.get())!=SQLITE_ROW)return error("File not found or access denied",404);
+            std::ifstream file(column(st.get(),0),std::ios::binary);
+            if(!file)return error("File missing on disk",404);
+            std::string data((std::istreambuf_iterator<char>(file)),std::istreambuf_iterator<char>());
+            crow::response resp(200,data);resp.set_header("Content-Type",column(st.get(),1));
+            resp.set_header("Cache-Control","private, no-store");resp.set_header("X-Content-Type-Options","nosniff");
+            resp.set_header("Content-Disposition","attachment");return resp;
+        }catch(const std::exception& e){return error(e.what(),500);}
+    });
+    CROW_ROUTE(app,"/api/call/signals").methods(crow::HTTPMethod::GET)([&database](const crow::request& req) {
+        const auto me=actor(req);if(!me.id)return error("Sign in required",401);
+        try{
+            const auto channel=std::stoll(req.url_params.get("channel_id")?req.url_params.get("channel_id"):"0");
+            const auto after=std::stoll(req.url_params.get("after")?req.url_params.get("after"):"0");
+            auto db=database.connect();
+            if(!member(db.get(),channel,me.id))return error("Not a group member",403);
+            auto st=sql(db.get(),"SELECT id,sender_id,kind,payload FROM call_signals WHERE channel_id=?1 AND id>?2 AND sender_id<>?3 AND (recipient_id IS NULL OR recipient_id=?3) ORDER BY id LIMIT 100");
+            bind(st.get(),1,channel);bind(st.get(),2,after);bind(st.get(),3,me.id);
+            crow::json::wvalue::list list;
+            while(sqlite3_step(st.get())==SQLITE_ROW){crow::json::wvalue row;row["id"]=number(st.get(),0);row["from"]=number(st.get(),1);row["kind"]=column(st.get(),2);row["payload"]=column(st.get(),3);list.push_back(std::move(row));}
+            return json(crow::json::wvalue(std::move(list)));
+        }catch(const std::exception&){return error("Invalid call request");}
+    });
+    CROW_ROUTE(app,"/api/call/signals").methods(crow::HTTPMethod::POST)([&database](const crow::request& req) {
+        if(!sameOrigin(req))return error("Invalid request origin",403);
+        const auto me=actor(req);if(!me.id)return error("Sign in required",401);
+        try{
+            auto data=bodyOf(req);const auto channel=integer(data,"channel_id"),recipient=integer(data,"to");
+            const auto kind=value(data,"kind"),payload=value(data,"payload");
+            if(kind!="join"&&kind!="leave"&&kind!="offer"&&kind!="answer"&&kind!="ice")return error("Unsupported call signal");
+            if(payload.size()>32000)return error("Call signal too large");
+            auto db=database.connect();if(!member(db.get(),channel,me.id))return error("Not a group member",403);
+            if(recipient>0&&!member(db.get(),channel,recipient))return error("Recipient is not in group",403);
+            auto st=sql(db.get(),"INSERT INTO call_signals(channel_id,sender_id,recipient_id,kind,payload) VALUES(?1,?2,?3,?4,?5)");
+            bind(st.get(),1,channel);bind(st.get(),2,me.id);if(recipient>0)bind(st.get(),3,recipient);bind(st.get(),4,kind);bind(st.get(),5,payload);finish(db.get(),st.get());
+            crow::json::wvalue out;out["id"]=sqlite3_last_insert_rowid(db.get());return json(std::move(out),201);
+        }catch(const std::exception& e){return error(e.what());}
+    });
+}
