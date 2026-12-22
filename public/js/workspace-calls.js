@@ -36,7 +36,7 @@ if(page==="calls"){
   refreshHistory();
   setInterval(()=>{if(!document.hidden)refreshHistory();},10000);
   let stream=null,roomId=0,lastSignal=0,poll=null,screenMedia=null,handUp=false;
-  const peers=new Map(), remoteVideos=new Map(),hands=new Map();
+  const peers=new Map(), remoteVideos=new Map(),remoteStreams=new Map(),hands=new Map();
   const tools=window.WorkHubCallTools;
   const videoSender=pc=>pc.getTransceivers().find(t=>t.receiver.track.kind==="video")?.sender;
   function refreshHands(){
@@ -89,7 +89,7 @@ if(page==="calls"){
     return send("/api/call/signals",{channel_id:roomId,kind,payload,to});
   }
   function removePeer(id){
-    peers.get(id)?.close();peers.delete(id);remoteVideos.get(id)?.remove();remoteVideos.delete(id);
+    peers.get(id)?.close();peers.delete(id);remoteVideos.get(id)?.remove();remoteVideos.delete(id);remoteStreams.delete(id);
     hands.delete(id);refreshHands();
   }
   function peer(id){
@@ -105,7 +105,10 @@ if(page==="calls"){
         video=document.createElement("video");video.autoplay=true;video.playsInline=true;
         video.title="Employee "+id;$("videos").appendChild(video);remoteVideos.set(id,video);
       }
-      video.srcObject=e.streams[0];
+      let received=remoteStreams.get(id);
+      if(!received){received=new MediaStream();remoteStreams.set(id,received);}
+      if(!received.getTracks().includes(e.track))received.addTrack(e.track);
+      video.srcObject=received;
     };
     pc.onconnectionstatechange=()=>{
       if(pc.connectionState==="failed"||pc.connectionState==="closed")removePeer(id);
@@ -173,8 +176,9 @@ if(page==="calls"){
       collaboration(true);
       notice("");status("Connected to group room. Waiting for other employees…");
     }catch(err){
+      screenMedia?.getTracks().forEach(t=>t.stop());screenMedia=null;
       stream?.getTracks().forEach(t=>t.stop());stream=null;roomId=0;
-      notice(err.message);
+      collaboration(false);notice(err.message);
     }
   }
   $("startVideo").onclick=()=>join(true);
