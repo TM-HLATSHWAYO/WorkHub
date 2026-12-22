@@ -31,3 +31,14 @@
 .history-section{margin:32px 0;border-top:1px solid #dce2e8;padding-top:20px}
 .history-entry{background:#fff;border:1px solid #dce3e9;padding:16px 18px;margin:10px 0;border-radius:12px;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
 .history-entry p{margin:4px 0;color:#637083;font-size:.91rem}
+
+/* Incoming message alerts: unobtrusive badge, optional browser opt-in, and in-app toast. */
+.message-unread-badge{display:inline-block;vertical-align:middle;margin-left:6px;background:#414f60;color:#fff;border-radius:16px;padding:2px 7px;font-size:.75rem;font-weight:700}
+.message-unread-badge[hidden]{display:none}
+.notifications-enable{background:#fff;color:#303c4c;font-size:.8rem;padding:7px 10px;border:1px solid #cbd3db}
+.message-notification-tray{position:fixed;top:75px;right:20px;width:min(380px,calc(100vw - 40px));display:grid;gap:10px;z-index:70;pointer-events:none}
+.message-toast{pointer-events:auto;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:13px 15px;background:#fff;border:1px solid #b9c6d3;border-left:4px solid #4b5f77;border-radius:10px;box-shadow:0 8px 24px #1b2b3a20}
+.message-toast span{flex:1 1 100%;font-weight:600;color:#293646}
+.message-toast a{color:#365773;text-decoration:underline;font-weight:600}
+.message-toast button{background:#fff;color:#414c58;padding:5px 8px;font-size:.8rem}
+@media(max-width:720px){.message-notification-tray{top:16px;right:12px;width:calc(100vw - 24px)}}
