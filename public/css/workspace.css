@@ -176,3 +176,22 @@ footer{padding:24px;text-align:center;color:#8a96a3;border-top:1px solid var(--e
 .document-version p{margin:4px 0 0}
 #textEdit,#fileEdit{margin-top:24px;padding-top:20px;border-top:1px solid var(--edge)}
 #textContent{min-height:400px;font-family:ui-monospace,Consolas,monospace;font-size:.92rem;line-height:1.65}
+
+/* In-call collaboration: screen, hand and safe document sharing */
+.call-collaboration{margin:18px 0;padding:17px;border:1px solid var(--edge);background:var(--panel-muted);border-radius:13px}
+.call-collaboration .actions{align-items:center;gap:9px}
+.call-upload-label{display:inline-flex;position:relative;align-items:center;justify-content:center;
+ font:inherit;font-size:.92rem;font-weight:650;min-height:43px;padding:10px 16px;
+ color:var(--accent);background:#fff;border:1px solid var(--edge-strong);border-radius:10px;cursor:pointer}
+.call-upload-label:has(input:disabled){opacity:.48;cursor:not-allowed}
+.call-upload-label input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;padding:0}
+.call-upload-label input:disabled{cursor:not-allowed}
+.call-upload-label:focus-within{outline:3px solid #7d99bc;outline-offset:3px}
+.call-collaboration button[aria-pressed="true"]{background:#dce7f1;color:#25394f;border-color:#95acc1}
+.call-hand-list{display:flex;gap:8px;flex-wrap:wrap}
+.call-hand{padding:6px 11px;border:1px solid #d3dde8;border-radius:50px;background:#eef3f8;font-size:.83rem;font-weight:700}
+.call-shared-files{display:grid;gap:8px}
+.call-file{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:#fff;
+ border:1px solid var(--edge);border-radius:9px;padding:10px 13px}
+.call-file span{font-size:.85rem;overflow-wrap:anywhere}
+@media(max-width:700px){.call-collaboration{padding:12px}.call-collaboration .actions>*{flex:1 1 auto}}

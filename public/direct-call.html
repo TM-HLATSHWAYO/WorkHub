@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Employee video call | WorkHub</title><link rel="stylesheet" href="/css/workspace.css">
-<script defer src="/js/direct-call.js"></script><script defer src="/js/message-notifications.js"></script></head>
+<script defer src="/js/call-tools.js"></script><script defer src="/js/direct-call.js"></script><script defer src="/js/message-notifications.js"></script></head>
 <body><header><nav aria-label="Main navigation"><a class="brand" href="/dashboard">WorkHub</a>
 <div class="navlinks" aria-label="Workspace navigation"><a href="/dashboard">Dashboard</a><a href="/messages">Messages</a><a href="/calls" aria-current="page">Group calls</a><a href="/files">Files</a><a href="/projects">Projects</a></div></nav></header>
 <main class="shell"><div class="page-header"><div><p class="eyebrow">One-to-one conversations</p><h1>Call a colleague</h1><p>Video or voice calls with employees in your workspace.</p></div><a class="file-download" href="/calls">Group calls</a></div><section class="panel">
@@ -11,7 +11,13 @@
 <div><label>Call a colleague<select id="colleague"><option value="">Choose employee</option></select></label></div>
 <div class="actions"><button id="callVideo">Start video call</button><button id="callAudio">Start voice call</button>
 <button id="hangup" disabled>End call</button></div>
-<p id="callStatus" role="status">Select a colleague to call.</p>
+<p id="callStatus" role="status">Select a colleague to call.</p><div class="call-collaboration" aria-label="Call collaboration controls">
+<div class="actions"><button id="shareScreen" type="button" disabled>Share screen</button><button id="raiseHand" type="button" disabled>Raise hand</button>
+<label class="call-upload-label" for="callFile">Share file<input id="callFile" type="file" disabled accept=".pdf,.txt,.csv,.md,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.rtf,image/png,image/jpeg,image/webp,audio/webm,audio/ogg,audio/mp4,video/mp4,video/webm"></label></div>
+<p id="sharingState" class="small" role="status">Join a call to share your screen, raise your hand, or send a file.</p>
+<div id="raisedHands" class="call-hand-list" aria-live="polite"></div>
+<div id="callSharedFiles" class="call-shared-files" aria-live="polite"></div>
+</div>
 <div class="videos"><video id="localVideo" autoplay playsinline muted></video>
 <video id="remoteVideo" autoplay playsinline></video></div>
 </section><section class="history-section"><h2>Call history</h2><p>Your recent one-to-one and group calls.</p><div id="callHistory" aria-live="polite">Loading call history…</div></section><p class="small">Experimental WebRTC calling. Both employees must have WorkHub open. Without a TURN relay, calls across different networks can fail. Browser camera/microphone permissions are required, and an HTTPS address is required on phones.</p>
