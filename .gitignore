@@ -20,3 +20,6 @@ CMakeCache.txt
 .vscode/
 .DS_Store
 Thumbs.db
+
+# vcpkg manifest-mode installed packages
+vcpkg_installed/
