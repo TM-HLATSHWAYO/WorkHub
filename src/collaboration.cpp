@@ -209,14 +209,30 @@ void registerCollaborationRoutes(crow::SimpleApp& app, Database& database) {
 
             std::string hash,hashError;
             if(!Auth::hashPassword(password,hash,hashError)) return error(hashError);
+            if(hash.empty()) {
+                std::cerr << "WorkHub registration: password hashing returned an empty hash.\n";
+                return error("Password hashing failed. Please try again.",500);
+            }
             std::int64_t id=0;
             // Commit both rows together. A failed employee insert must not leave an orphan login.
             const int begin=sqlite3_exec(db.get(),"BEGIN IMMEDIATE",nullptr,nullptr,nullptr);
             if(begin!=SQLITE_OK) throw std::runtime_error(std::string("Unable to start account transaction: ")+sqlite3_errmsg(db.get()));
             try {
                 {
-                    auto st=sql(db.get(),"INSERT INTO users(email,password_hash,role,status) VALUES(?1,?2,'employee','active')");
-                    bind(st.get(),1,mail);bind(st.get(),2,hash);
+                    // Named parameters and explicit binding make failed bindings impossible to miss.
+                    auto st=sql(db.get(),"INSERT INTO users(email,password_hash,role,status) "
+                                           "VALUES(:email,:password_hash,'employee','active')");
+                    const int emailIndex=sqlite3_bind_parameter_index(st.get(),":email");
+                    const int hashIndex=sqlite3_bind_parameter_index(st.get(),":password_hash");
+                    if(emailIndex==0 || hashIndex==0 || sqlite3_bind_parameter_count(st.get())!=2)
+                        throw std::runtime_error("Registration SQL parameter mismatch");
+                    const int emailBind=sqlite3_bind_text(st.get(),emailIndex,mail.c_str(),
+                        static_cast<int>(mail.size()),SQLITE_TRANSIENT);
+                    const int hashBind=sqlite3_bind_text(st.get(),hashIndex,hash.c_str(),
+                        static_cast<int>(hash.size()),SQLITE_TRANSIENT);
+                    if(emailBind!=SQLITE_OK || hashBind!=SQLITE_OK)
+                        throw std::runtime_error(std::string("SQLite password/email binding failed: ")+sqlite3_errmsg(db.get()));
+                    // Do not log password hashes or expanded SQL.
                     const int result=sqlite3_step(st.get());
                     if(result!=SQLITE_DONE) {
                         const int extended=sqlite3_extended_errcode(db.get());
