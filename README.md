@@ -138,3 +138,16 @@ See [Project structure](docs/PROJECT_STRUCTURE.md) for file ownership and mainte
 WorkHub uses a unified light-grey responsive workspace design. The Dashboard shows quick links, recent messages and colleagues. The Messages page includes a contact search field, selected-conversation styling, a clearer message composer and a preview/download viewer. Calls and Files use consistent cards, labels and actions. Active navigation is indicated on each page, and the layout adapts to phone-width screens. No dark mode or decorative navigation icons are introduced.
 
 To run the latest UI, stop `workhub.exe`, then `git pull origin main`, `cmake --build build-msys2 --parallel 1`, and `.\build-msys2\workhub.exe` from the project folder. Hard-refresh Chrome after upgrading to load the new CSS. The HTML IDs and API endpoints used by existing features are preserved. JavaScript syntax and key element presence were inspected, but the layout and full functions still need real-device testing.
+
+
+## Company projects and uploads
+
+WorkHub now has a **Projects** page at `/projects`, linked from the employee navigation and dashboard. Active signed-in employees can upload a company project title, description and optional attachment (PDF, text, image, supported audio/video; up to 5 MB), and see a list of uploaded projects showing uploader and upload date/time. Supported attached files can be viewed or listened to in WorkHub or downloaded.
+
+The records are stored in the local SQLite `company_projects` table and project attachments use the existing `attachments` storage. New projects are visible to **all signed-in active employees**; this is company-wide sharing, **not** restricted by project or department. Do not upload sensitive projects requiring private access until project membership/permissions are implemented. The existing Files page also lists company project documents.
+
+An in-app notification checks for new company projects approximately every seven seconds while the website is open. Employees on an HTTPS origin may opt into browser notifications; this is **not** background mobile push notification when Chrome is closed. Uploading a project and its optional file is a two-step process; a failed project submission can leave an unattached file owned by the uploader.
+
+To test: stop WorkHub, pull `main`, rebuild, sign in, open **Projects**, upload a project, then sign in as another employee to view the new project and download its file. Open WorkHub on both devices to test new-project alerts. Check that the uploader and upload time are displayed.
+
+These changes were reviewed for API/route wiring and JavaScript syntax, but must still be compiled and tested on your Windows computer.
