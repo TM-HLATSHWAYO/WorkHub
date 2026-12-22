@@ -37,6 +37,7 @@ void registerFileRoutes(crow::SimpleApp& app, Database& database) {
                 "(SELECT 1 FROM conversations m WHERE m.attachment_id=a.id AND "
                 "(m.recipient_id=?1 OR (m.channel_id IS NOT NULL AND EXISTS "
                 "(SELECT 1 FROM channel_members cm WHERE cm.channel_id=m.channel_id AND cm.user_id=?1)))) "
+                "OR EXISTS (SELECT 1 FROM company_projects p WHERE p.attachment_id=a.id) "
                 "ORDER BY a.id DESC LIMIT 250");
             bind(st.get(),1,me.id);
             crow::json::wvalue::list items;
@@ -69,7 +70,8 @@ void registerFileRoutes(crow::SimpleApp& app, Database& database) {
                "(a.owner_id=?2 OR EXISTS (SELECT 1 FROM conversations m "
                "WHERE m.attachment_id=a.id AND (m.recipient_id=?2 OR "
                "(m.channel_id IS NOT NULL AND EXISTS (SELECT 1 FROM channel_members cm "
-               "WHERE cm.channel_id=m.channel_id AND cm.user_id=?2)))))");
+               "WHERE cm.channel_id=m.channel_id AND cm.user_id=?2)))) "
+               "OR EXISTS (SELECT 1 FROM company_projects p WHERE p.attachment_id=a.id))");
             bind(st.get(),1,static_cast<std::int64_t>(fileId));bind(st.get(),2,me.id);
             if(sqlite3_step(st.get())!=SQLITE_ROW)return error("File not found or access denied",404);
             const auto path=column(st.get(),0);
